@@ -1,0 +1,90 @@
+import { firestore } from '../../config/firebase.js';
+import { isContentBlocked } from '../../lib/contentFilter.js';
+import { T, useLang } from '../../lib/i18n.js';
+import { COMMUNITY_SUBJECTS, COMMUNITY_TYPES, deletePost, fetchPosts, filterPosts, hasLiked, likePost, loadTitleForCode, publishPost, relTime, sortPosts, validatePost } from '../../lib/community.js';
+
+const { useState, useEffect, useMemo, useRef } = React;
+const TYPE_META = { quiz: { icon: '📜', vi: 'Bí Tịch trắc nghiệm', en: 'Quiz', cls: 'border-yellow-600 text-yellow-300 bg-yellow-900/20' }, video: { icon: '📹', vi: 'Bài học video', en: 'Video lesson', cls: 'border-cyan-600 text-cyan-300 bg-cyan-900/20' } };
+
+export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode }) {
+    useLang();
+    const sfx = (k) => { try { playSfx && playSfx(k); } catch (e) {} };
+    const [tab, setTab] = useState('BROWSE');
+    const [posts, setPosts] = useState(null); const [err, setErr] = useState('');
+    const [typeF, setTypeF] = useState('all'), [subjF, setSubjF] = useState('all'), [q, setQ] = useState(''), [sort, setSort] = useState('new');
+    const [liked, setLiked] = useState({}); const [busy, setBusy] = useState('');
+    const [toast, setToast] = useState(''); const toastT = useRef(0);
+    const [f, setF] = useState({ type: 'quiz', code: '', title: '', desc: '', subject: 'Khác', count: 0 }); const [checked, setChecked] = useState(false); const [posting, setPosting] = useState(false);
+    const say = (m) => { setToast(m); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 3500); };
+    const load = async () => {
+        setErr(''); setPosts(null);
+        try { const list = await fetchPosts(firestore, 60); setPosts(list);
+            const pairs = await Promise.all(list.slice(0, 30).map(async p => [p.id, await hasLiked(firestore, user.uid, p.id).catch(() => false)]));
+            setLiked(Object.fromEntries(pairs));
+        } catch (e) { setPosts([]); setErr(T('Không tải được Cộng đồng: ', 'Could not load Community: ') + String((e && e.message) || '').slice(0, 100)); sfx('ERROR'); }
+    };
+    useEffect(() => { load(); }, []);
+    const shown = useMemo(() => sortPosts(filterPosts(posts || [], { type: typeF, subject: subjF, q }), sort), [posts, typeF, subjF, q, sort]);
+    const like = async (p) => {
+        if (liked[p.id] || busy) return; setBusy(p.id);
+        try { await likePost(firestore, user.uid, p.id); setLiked(m => ({ ...m, [p.id]: true })); setPosts(l => l.map(x => x.id === p.id ? { ...x, likes: (x.likes || 0) + 1 } : x)); sfx('STAR'); }
+        catch (e) { sfx('ERROR'); say(T('Chưa thích được, thử lại nhé.', 'Could not like, try again.')); }
+        setBusy('');
+    };
+    const copy = async (p) => { try { await navigator.clipboard.writeText(p.code); sfx('COPIED'); say(T('Đã chép mã ' + p.code, 'Copied code ' + p.code)); } catch (e) { say(T('Mã: ', 'Code: ') + p.code); } };
+    const use = (p) => { sfx('OPEN'); onUseCode && onUseCode(p.type, p.code); };
+    const del = async (p) => { if (!window.confirm(T('Gỡ bài đăng này khỏi Cộng đồng?', 'Remove this post from Community?'))) return; try { await deletePost(firestore, p.id); setPosts(l => l.filter(x => x.id !== p.id)); sfx('DELETE'); } catch (e) { sfx('ERROR'); say(T('Không gỡ được.', 'Could not remove.')); } };
+    const check = async () => {
+        setPosting(true);
+        try { const r = await loadTitleForCode(firestore, f.type, f.code, user.uid); setF(x => ({ ...x, code: r.code, title: x.title || r.title.slice(0, 80), count: r.count })); setChecked(true); sfx('BLOOM'); say(T('Mã hợp lệ ✔ (' + r.count + (f.type === 'quiz' ? ' câu' : ' từ') + ')', 'Valid code ✔ (' + r.count + (f.type === 'quiz' ? ' questions' : ' words') + ')')); }
+        catch (e) { setChecked(false); sfx('ERROR'); say(String((e && e.message) || 'Lỗi')); }
+        setPosting(false);
+    };
+    const submit = async () => {
+        const v = validatePost(f, isContentBlocked); if (!v.ok) { sfx('ERROR'); return say(v.error); }
+        setPosting(true);
+        try { await publishPost(firestore, user, v.post); sfx('MAGIC'); say(T('Đã đăng lên Cộng đồng!', 'Posted to Community!')); setF({ type: f.type, code: '', title: '', desc: '', subject: 'Khác', count: 0 }); setChecked(false); setTab('BROWSE'); load(); }
+        catch (e) { sfx('ERROR'); say(e && e.code === 'exists' ? T('Mã này đã được đăng rồi.', 'This code is already posted.') : T('Đăng thất bại: ', 'Post failed: ') + String((e && e.message) || '').slice(0, 80)); }
+        setPosting(false);
+    };
+    const chip = (on) => 'px-3 py-2 min-h-[40px] text-[10px] font-black border ' + (on ? 'bg-yellow-500 text-black border-yellow-400' : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white');
+    return <div className="w-full max-w-lg h-[85vh] flex flex-col p-3 animate-fadeIn">
+        <div className="flex items-center justify-between border-b border-yellow-700/50 pb-2 mb-2">
+            <h2 className="text-xl font-black text-yellow-500 uppercase italic font-playfair">{T('Cộng Đồng', 'Community')}</h2>
+            <button onClick={() => { sfx('CLOSE'); onBack(); }} className="text-[10px] font-black text-zinc-400 hover:text-white border border-zinc-700 px-3 py-2 min-h-[40px]">← {T('Quay lại', 'Back')}</button>
+        </div>
+        <div className="flex gap-1 mb-2" role="tablist">{[['BROWSE', T('Khám phá', 'Browse')], ['POST', T('Đăng mã', 'Share a code')]].map(([k, n]) =>
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => { sfx('TAB'); setTab(k); }} className={'flex-1 py-3 text-[11px] font-black border ' + (tab === k ? 'bg-yellow-500 text-black border-yellow-400' : 'bg-zinc-900 text-zinc-400 border-zinc-700')}>{n}</button>)}</div>
+        {toast && <div role="status" className="mb-2 p-2 text-[11px] font-bold border border-emerald-600 bg-emerald-900/30 text-emerald-300 break-words">{toast}</div>}
+        {tab === 'BROWSE' && <div className="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-1 pb-16">
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder={T('Tìm theo tên, mô tả, tác giả…', 'Search title, description, author…')} className="w-full bg-zinc-900 border border-zinc-700 p-3 text-xs text-white outline-none focus:border-yellow-500" />
+            <div className="flex flex-wrap gap-1">{['all', ...COMMUNITY_TYPES].map(t => <button key={t} onClick={() => { sfx('TOGGLE'); setTypeF(t); }} aria-pressed={typeF === t} className={chip(typeF === t)}>{t === 'all' ? T('Tất cả', 'All') : TYPE_META[t].icon + ' ' + T(TYPE_META[t].vi, TYPE_META[t].en)}</button>)}
+                <button onClick={() => { sfx('TOGGLE'); setSort(sort === 'new' ? 'hot' : 'new'); }} className={chip(false) + ' ml-auto'}>{sort === 'new' ? '🕒 ' + T('Mới nhất', 'Newest') : '🔥 ' + T('Nhiều tim', 'Most liked')}</button></div>
+            <select value={subjF} onChange={e => setSubjF(e.target.value)} className="w-full bg-zinc-900 border border-zinc-700 p-2 text-[11px] text-white"><option value="all">{T('Mọi môn', 'All subjects')}</option>{COMMUNITY_SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}</select>
+            {posts === null && <p className="text-center text-xs text-zinc-500 py-8 italic">{T('Đang tải…', 'Loading…')}</p>}
+            {err && <div className="p-3 text-[11px] border border-red-600 bg-red-900/30 text-red-300 break-words">{err} <button onClick={load} className="underline font-black">{T('Thử lại', 'Retry')}</button></div>}
+            {posts && !err && shown.length === 0 && <div className="text-center py-10 text-zinc-500 text-xs"><p className="text-3xl mb-2">🌱</p>{T('Chưa có bài nào phù hợp. Hãy là người đầu tiên đăng mã!', 'Nothing here yet. Be the first to share a code!')}<br /><button onClick={() => { sfx('TAB'); setTab('POST'); }} className="mt-3 bg-yellow-600 text-black px-4 py-2 font-black text-[11px]">{T('Đăng mã', 'Share a code')}</button></div>}
+            {shown.map(p => { const m = TYPE_META[p.type] || TYPE_META.quiz; return <div key={p.id} className="bg-zinc-900 border border-zinc-800 p-3 space-y-2 hover:border-yellow-700 transition-colors">
+                <div className="flex items-start justify-between gap-2"><div className="min-w-0"><span className={'inline-block text-[9px] font-black border px-2 py-0.5 mb-1 ' + m.cls}>{m.icon} {T(m.vi, m.en)}</span><h3 className="text-sm font-black text-white break-words">{p.title}</h3></div>
+                    <button onClick={() => like(p)} disabled={!!liked[p.id] || busy === p.id} aria-label={T('Thích', 'Like')} className={'shrink-0 min-w-[52px] min-h-[44px] text-xs font-black border ' + (liked[p.id] ? 'border-pink-500 text-pink-300 bg-pink-900/20' : 'border-zinc-700 text-zinc-400 hover:text-pink-300')}>{liked[p.id] ? '❤' : '♡'} {p.likes || 0}</button></div>
+                {p.desc && <p className="text-[11px] text-zinc-400 break-words">{p.desc}</p>}
+                <p className="text-[10px] text-zinc-500">{p.subject || 'Khác'} · {p.count || 0} {p.type === 'quiz' ? T('câu', 'questions') : T('từ', 'words')} · {T('bởi', 'by')} {p.authorName || '—'} · {relTime(p.createdAt)}</p>
+                <div className="flex gap-1"><button onClick={() => use(p)} className="flex-1 bg-yellow-600 hover:bg-yellow-500 text-black py-3 min-h-[44px] text-[11px] font-black">{T('DÙNG MÃ', 'USE CODE')} <span className="font-mono">{p.code}</span></button>
+                    <button onClick={() => copy(p)} className="px-3 min-h-[44px] border border-zinc-700 text-zinc-300 text-[10px] font-black hover:text-white">{T('Chép', 'Copy')}</button>
+                    {(p.authorUid === user.uid || isAdmin) && <button onClick={() => del(p)} aria-label={T('Gỡ bài', 'Remove')} className="px-3 min-h-[44px] border border-red-800 text-red-400 text-[10px] font-black hover:bg-red-900/30">🗑</button>}</div>
+            </div>; })}
+        </div>}
+        {tab === 'POST' && <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-1 pb-16">
+            <p className="text-[11px] text-zinc-400 leading-relaxed">{T('Đăng MÃ chia sẻ để mọi người cùng học. Bí Tịch: lấy mã ở Tàng Kinh Các (chỉ chủ nhân được đăng). Video: lấy mã ở mục Học Qua Video → Chia sẻ.', 'Share a code so others can study it. Quiz: get the code in your Library (owners only). Video: use Share in Video Learn.')}</p>
+            <div className="grid grid-cols-2 gap-1">{COMMUNITY_TYPES.map(t => <button key={t} onClick={() => { sfx('TOGGLE'); setF({ ...f, type: t, code: '', title: '', count: 0 }); setChecked(false); }} aria-pressed={f.type === t} className={chip(f.type === t) + ' py-3'}>{TYPE_META[t].icon} {T(TYPE_META[t].vi, TYPE_META[t].en)}</button>)}</div>
+            <div className="flex gap-1"><input value={f.code} onChange={e => { setF({ ...f, code: e.target.value.toUpperCase() }); setChecked(false); }} placeholder={T('Mã chia sẻ (8 ký tự)', 'Share code (8 chars)')} maxLength={14} className="flex-1 bg-zinc-900 border border-zinc-700 p-3 text-sm font-mono text-white outline-none focus:border-yellow-500" />
+                <button onClick={check} disabled={posting || !f.code.trim()} className="px-4 min-h-[44px] bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-white text-[11px] font-black">{posting ? '…' : T('KIỂM TRA', 'CHECK')}</button></div>
+            <input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} maxLength={80} placeholder={T('Tiêu đề (3-80 ký tự)', 'Title (3-80 chars)')} className="w-full bg-zinc-900 border border-zinc-700 p-3 text-sm text-white outline-none focus:border-yellow-500" />
+            <textarea value={f.desc} onChange={e => setF({ ...f, desc: e.target.value })} maxLength={200} rows={3} placeholder={T('Mô tả ngắn (tuỳ chọn, tối đa 200 ký tự)', 'Short description (optional, max 200 chars)')} className="w-full bg-zinc-900 border border-zinc-700 p-3 text-xs text-white outline-none focus:border-yellow-500" />
+            <select value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} className="w-full bg-zinc-900 border border-zinc-700 p-3 text-xs text-white">{COMMUNITY_SUBJECTS.map(s => <option key={s} value={s}>{s}</option>)}</select>
+            <button onClick={submit} disabled={posting || !checked || f.title.trim().length < 3} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white py-4 font-black text-xs tracking-widest">{posting ? '…' : T('ĐĂNG LÊN CỘNG ĐỒNG', 'POST TO COMMUNITY')}</button>
+            {!checked && <p className="text-[10px] text-zinc-500 text-center">{T('Bấm KIỂM TRA trước để xác nhận mã hợp lệ.', 'Press CHECK first to verify the code.')}</p>}
+            <p className="text-[10px] text-zinc-600">{T('Nội dung vi phạm sẽ bị gỡ. Không đăng thông tin cá nhân.', 'Violating posts will be removed. Do not post personal info.')}</p>
+        </div>}
+    </div>;
+}
