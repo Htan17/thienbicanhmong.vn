@@ -178,6 +178,29 @@ html[data-ui="study"][data-theme="light"] .text-zinc-500 { color: #5f594b; }
 html[data-ui="study"][data-theme="light"] .text-zinc-600 { color: #6b6455; }
 html .text-\[9px\] { font-size: 10px; }
 html .text-\[8px\] { font-size: 9px; }
+/* Màu thanh tiến độ/nhấn của Sư Phụ: dùng biến để ĐỔI THEO chế độ (trước đây hex cứng nên chế độ Học tập vẫn vàng/tím lệch tông) */
+:root { --sp-a: #eab308; --sp-b: #a855f7; --sp-c: #06b6d4; }
+html[data-theme="light"] { --sp-a: #b45309; --sp-b: #7e22ce; --sp-c: #0e7490; }
+html[data-ui="study"] { --sp-a: #3b82f6; --sp-b: #818cf8; --sp-c: #22d3ee; }
+html[data-ui="study"][data-theme="light"] { --sp-a: #1d4ed8; --sp-b: #4f46e5; --sp-c: #0e7490; }
+/* ===== NÂNG CẤP PHÔNG CHỮ + HIỆU ỨNG (REV10) ===== */
+body, button, input, select, textarea { font-family: 'Be Vietnam Pro', 'Montserrat', 'Noto Sans', 'Noto Sans Math', 'Noto Sans Symbols 2', 'Noto Sans Symbols', system-ui, sans-serif; }
+body { font-feature-settings: 'kern', 'liga'; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+.font-playfair, h1, h2 { font-family: 'Playfair Display', 'Be Vietnam Pro', serif; }
+.math-text, .font-mono, code { font-variant-ligatures: none; }
+html { scroll-behavior: smooth; }
+button, [role="button"], [role="tab"] { transition: transform .12s ease, filter .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .2s ease; -webkit-tap-highlight-color: transparent; }
+button:not(:disabled):active, [role="button"]:active { transform: scale(.96); }
+@media (hover: hover) { button:not(:disabled):hover { filter: brightness(1.12); } }
+:focus-visible { outline: 2px solid var(--sp-a, #eab308); outline-offset: 2px; }
+input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--sp-a, #eab308) 28%, transparent); transition: box-shadow .15s ease; }
+@keyframes tkPopIn { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes tkSheen { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+.fixed.inset-0 > div { animation: tkPopIn .22s cubic-bezier(.2, .9, .3, 1.1) backwards; }
+.animate-fadeIn { animation: tkPopIn .28s ease-out backwards; }
+.skeleton { background: linear-gradient(90deg, rgba(255,255,255,.04) 25%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.04) 75%); background-size: 200% 100%; animation: tkSheen 1.4s linear infinite; }
+::selection { background: color-mix(in srgb, var(--sp-a, #eab308) 40%, transparent); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
 /* ===== STUDY STATIC KẾT THÚC ===== */
 '''
 if PLACE in css: css = css.replace(PLACE, '\n' + generated.strip('\n') + '\n', 1)

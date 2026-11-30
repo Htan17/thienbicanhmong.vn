@@ -37,7 +37,7 @@ export function useRealtimeSync({ core, leaderboard, gemini, exampath }) {
                 // luồng "Lập tài khoản" đang ghi hồ sơ thật.
                 const slugLocal = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
                 const makeDefaultProfile = () => ({
-                    name: slugLocal(fbUser.displayName) || slugLocal((fbUser.email || '').split('@')[0]) || generateGameId(),
+                    name: (() => { const b = slugLocal(fbUser.displayName) || slugLocal((fbUser.email || '').split('@')[0]); return b ? b.slice(0, 14) + String(fbUser.uid || '').replace(/[^a-z0-9]/gi, '').slice(0, 4).toLowerCase() : generateGameId(); })(),
                     spirit: 500, fame: 100, seasonScore: 0, streakCount: 0, lastPlayedDate: '',
                     library: [], videoNotes: [], inventory: [], friends: [], requests: [], guild: null,
                     photo: fbUser.photoURL || `https://api.dicebear.com/7.x/adventurer-neutral/svg?seed=${fbUser.uid}`,

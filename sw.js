@@ -5,7 +5,7 @@
  * Muốn buộc mọi máy tải lại bản mới: đổi số VERSION. */
 const VERSION = 'tkbc-v16-shell-5';
 const CACHE = VERSION;
-const PRECACHE = ['./', 'index.html', 'app.html', 'css/styles.css', 'js/boot.js', 'js/guard.js'];
+const PRECACHE = ['./', 'index.html', 'app.html', 'css/styles.css', 'js/lang-dict.js', 'js/boot.js', 'js/guard.js'];
 const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'cdn.tailwindcss.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com'];
 const NETWORK_TIMEOUT_MS = 5000;
 

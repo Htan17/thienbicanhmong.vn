@@ -1,16 +1,18 @@
 import { GEMINI_MODEL_LIST, GeminiPool, getPreferredGeminiModel } from '../../lib/gemini.js';
 import { RESEARCH_UI_UIDS } from '../../config/researchUi.js';
-import { auth } from '../../config/firebase.js';
+import { auth as fbAuth } from '../../config/firebase.js'; // KHÔNG đặt tên `auth`: trùng với prop `auth` (hook) nên trước đây realEmailOf(fbAuth.currentUser) luôn rỗng
 import { compressImageFile } from '../../lib/helpers.js';
-import { isGoogleLinked, realEmailOf } from '../auth/authHelpers.js';
+import { isProviderLinked, realEmailOf, SOCIAL } from '../auth/authHelpers.js';
+import { T, setLang, useLang } from '../../lib/i18n.js';
 
 export function ProfileScreen({ core, audio, auth, theme, gemini, nav, profile }) {
     const { isAdmin, user } = core;
     const { handleBgmUpload, playSfx } = audio;
-    const { handleDeleteAccount, handleLinkGoogleAccount, handleLinkRecoveryEmail, handleLogout, recoveryEmailInput, setPwdModal, setRecoveryEmailInput } = auth;
+    const { handleDeleteAccount, handleLinkProvider, handleLinkRecoveryEmail, handleLogout, recoveryEmailInput, setPwdModal, setRecoveryEmailInput } = auth;
     const { setThemeAction, setUiModeAction, themeMode, uiMode } = theme;
     const { geminiKey2, handleSaveKey, handleTestKeys, keyDraft1, keyDraft2, keyTesting, setKeyDraft1, setKeyDraft2, setPoolTick, setShowKeys, showKeys, videoApiKey } = gemini;
     const { changeAppState } = nav;
+    const lang = useLang(); const [, bumpLink] = React.useState(0);
     const { handleChangeNameAction, newName, profileBg, profileBio, profileImage, saveProfileAction, setNewName, setProfileBg, setProfileBio, setProfileImage } = profile;
     return (
                     <div className="w-full h-[85vh] max-w-sm bg-zinc-900 border border-yellow-700/50 p-6 text-center overflow-y-auto custom-scrollbar shadow-2xl animate-fadeIn">
@@ -84,16 +86,16 @@ export function ProfileScreen({ core, audio, auth, theme, gemini, nav, profile }
                            <p className="text-[10px] text-red-500 font-black mb-2 uppercase">Bảo Mật</p>
                             <button onClick={() => { playSfx('CLICK'); setPwdModal({show: true, val: '', oldVal: ''}); }} className="w-full bg-red-900/40 text-red-300 border border-red-600 py-3 text-[10px] font-black uppercase tracking-widest hover:bg-red-600 hover:text-white">Đổi Mật Mã</button>
                             <div className="mt-3 pt-3 border-t border-red-900/30">
-                                <p className="text-[9px] text-zinc-500 font-bold mb-2 leading-relaxed">Liên kết Google để có đường lui, tránh mất tài khoản nếu quên Mật Mã (bắt buộc nếu là tài khoản khách/tự tạo):</p>
-                                {isGoogleLinked ? (
-                                    <p className="w-full bg-green-900/30 text-green-400 border border-green-700 py-3 text-[10px] font-black uppercase tracking-widest text-center">✓ ĐÃ LIÊN KẾT GOOGLE</p>
-                                ) : (
-                                    <button onClick={handleLinkGoogleAccount} className="w-full bg-white text-black py-3 text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] transition-transform">🔗 LIÊN KẾT TÀI KHOẢN GOOGLE</button>
-                                )}
+                                <p className="text-[10px] text-zinc-500 font-bold mb-2 leading-relaxed">{T('Liên kết thêm cách đăng nhập để có đường lui, tránh mất tài khoản nếu quên mật khẩu (nên làm nếu đây là tài khoản tự tạo bằng tên đăng nhập):', 'Link another sign-in method as a fallback so you never lose your account if you forget the password (recommended for username-based accounts):')}</p>
+                                <div className="grid grid-cols-2 gap-2" data-noterm>
+                                    {Object.keys(SOCIAL).map(k => isProviderLinked(fbAuth.currentUser, k)
+                                        ? <p key={k} className="bg-green-900/30 text-green-400 border border-green-700 py-2.5 text-[10px] font-black uppercase text-center">✓ {SOCIAL[k].name}</p>
+                                        : <button key={k} onClick={async () => { await handleLinkProvider(k); bumpLink(x => x + 1); }} className="bg-white text-black py-2.5 min-h-[40px] text-[10px] font-black uppercase hover:scale-[1.02] transition-transform">🔗 {SOCIAL[k].name}</button>)}
+                                </div>
                             </div>
                             <div className="mt-3 pt-3 border-t border-red-900/30">
-                                {realEmailOf(auth.currentUser) ? (
-                                    <p className="w-full bg-green-900/30 text-green-400 border border-green-700 py-3 text-[10px] font-black uppercase tracking-widest text-center">✉️ Email Khôi Phục: {realEmailOf(auth.currentUser)}</p>
+                                {realEmailOf(fbAuth.currentUser) ? (
+                                    <p className="w-full bg-green-900/30 text-green-400 border border-green-700 py-3 text-[10px] font-black uppercase tracking-widest text-center">✉️ Email Khôi Phục: {realEmailOf(fbAuth.currentUser)}</p>
                                 ) : (
                                     <>
                                         <p className="text-[9px] text-zinc-500 font-bold mb-2 leading-relaxed">Hoặc thêm Email thật để nhận LIÊN KẾT khôi phục Mật Mã qua mail nếu quên:</p>
@@ -131,6 +133,11 @@ export function ProfileScreen({ core, audio, auth, theme, gemini, nav, profile }
                             <div className="grid grid-cols-3 gap-2" role="radiogroup" data-noterm>
                                 {[['dark', '🌙 Tối'], ['light', '☀️ Sáng'], ['auto', '🖥️ Tự động']].map(([m, lb]) => (
                                     <button key={m} role="radio" aria-checked={themeMode === m} onClick={() => setThemeAction(m)} className={`py-2 border text-[11px] font-black ${themeMode === m ? 'border-yellow-500 bg-yellow-900/20 text-yellow-400' : 'border-zinc-700 bg-black/40 text-zinc-400'}`}>{lb}</button>))}
+                            </div>
+                            <p className="text-[10px] text-zinc-300 font-black uppercase mt-3 mb-2">🌐 Ngôn ngữ / Language</p>
+                            <div className="grid grid-cols-2 gap-2" role="radiogroup" data-noterm>
+                                {[['vi', 'Tiếng Việt'], ['en', 'English']].map(([l, lb]) => (
+                                    <button key={l} role="radio" aria-checked={lang === l} lang={l} onClick={() => { playSfx('TOGGLE'); setLang(l); }} className={`py-2 border text-[11px] font-black ${lang === l ? 'border-yellow-500 bg-yellow-900/20 text-yellow-400' : 'border-zinc-700 bg-black/40 text-zinc-400'}`}>{lb}</button>))}
                             </div>
                         </div>
                         <div className="mt-4 pt-3 border-t border-zinc-800 text-center">

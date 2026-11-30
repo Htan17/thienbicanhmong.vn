@@ -5,6 +5,7 @@ import { geminiGenerateContent } from '../../lib/gemini.js';
 import { isContentBlocked } from '../../lib/contentFilter.js';
 import { safeUserUpdate } from '../../lib/userData.js';
 import { sanitizeAiMathText } from '../../lib/helpers.js';
+import { normalizeGlossary } from '../../lib/glossary.js';
 import { shortErr } from '../../lib/format.js';
 import { normalizeAcademicQuestions, generateAndStoreVideoShareCode } from './videoHelpers.js';
 import { isShortVideoCode } from '../../lib/shareCode.js';
@@ -33,7 +34,7 @@ export function useVideoNotes({ core, audio, gemini, videoplayer, videoquiz, qui
         setVideoLink(n.link);
         // SỬA LỖI: nạp lại đúng "transcript" đã lưu (trước đây luôn để rỗng -> mất Văn Bản khi mở lại)
         // và nạp lại "wordCache" đã tra trước đó -> bấm lại từ cũ hiện NGAY, không cần tra lại.
-        setVideoResult({ summary: n.summary, translations: n.translations || [], transcript: n.transcript || [], isCjk: n.isCjk || false, transcriptPinyin: n.transcriptPinyin || [], transcriptTranslation: n.transcriptTranslation || [], transcriptTime: n.transcriptTime || [] });
+        setVideoResult({ summary: n.summary, translations: n.translations || [], transcript: n.transcript || [], isCjk: n.isCjk || false, transcriptPinyin: n.transcriptPinyin || [], transcriptTranslation: n.transcriptTranslation || [], transcriptTime: n.transcriptTime || [], glossary: normalizeGlossary(n.glossary) });
         setWordLookupCache(n.wordCache || {});
         setVideoQuizActive(false); setVideoQuizRounds([]); setVideoShareCode(n.code || '');
         setVideoPlayNonce(k => k + 1); // ép effect gắn lại player dù currentYoutubeId không đổi
@@ -60,7 +61,7 @@ export function useVideoNotes({ core, audio, gemini, videoplayer, videoquiz, qui
     const analyzeVideoAction = async () => {
         if (!anyGeminiKey) return alert("Ngài cần nhập API Key (Gemini) trước! Lấy miễn phí tại aistudio.google.com/apikey");
         if (!videoLink.trim()) return alert("Ngài cần dán Link Video (YouTube) vào trước đã!");
-        playSfx('CLICK');
+        playSfx('ANALYZE');
         setVideoAnalyzing(true);
         setVideoResult(null); setVideoShareCode('');
         setWordLookupCache({}); // video mới -> xoá bộ nhớ tra từ của video cũ
@@ -76,7 +77,7 @@ export function useVideoNotes({ core, audio, gemini, videoplayer, videoquiz, qui
             // ngôn ngữ gốc (kèm Pinyin nếu là chữ Hán) mà KHÔNG có nghĩa tiếng Việt đi kèm -> rất khó
             // nhớ vì phải bấm tra từng từ một mới hiểu được cả câu. Giờ xin thêm mảng "transcriptTranslation"
             // dịch nghĩa tiếng Việt song song từng câu, áp dụng cho MỌI ngôn ngữ (không chỉ tiếng có chữ tượng hình).
-            const promptA = `Bạn là trợ lý học ngoại ngữ, có thể xử lý bất kỳ ngôn ngữ nói nào trong video (Trung, Nhật, Hàn, Anh, Nga, Ả Rập, v.v). Hãy xem và nghe kỹ TOÀN BỘ video được cung cấp bên dưới TỪ ĐẦU ĐẾN CUỐI, sau đó trả lời DUY NHẤT bằng JSON hợp lệ (không markdown, không bọc trong \`\`\`json, không giải thích thêm), theo đúng cấu trúc:\n{"summary": "Tóm tắt ý chính của video bằng tiếng Việt, khoảng 4-6 câu", "language": "tên ngôn ngữ gốc của video (VD: Tiếng Trung, Tiếng Nhật, Tiếng Hàn, Tiếng Nga, Tiếng Ả Rập, Tiếng Anh...)", "isCjk": true/false (true nếu ngôn ngữ gốc dùng chữ tượng hình Hán/Kana, cần Pinyin/Romaji), "transcript": ["câu 1 bằng ngôn ngữ gốc của video", "câu 2...", "BẮT BUỘC chép LIÊN TỤC theo đúng trình tự thời gian TỪ ĐẦU ĐẾN CUỐI video, KHÔNG được bỏ đoạn giữa hay chỉ chọn lọc rời rạc - phải phủ kín toàn bộ nội dung nói trong video (có thể gộp các câu quá ngắn/lặp/đệm lại cho gọn, trung bình khoảng 1 câu mỗi 4-10 giây tuỳ mật độ nói của video, video càng dài thì transcript càng nhiều câu, không giới hạn số câu)"], "transcriptTime": [số giây (number, tính từ đầu video) ước lượng ĐÚNG thời điểm câu đó BẮT ĐẦU vang lên trong video, tương ứng theo thứ tự với từng câu trong "transcript", PHẢI tăng dần đều theo đúng thứ tự], "transcriptPinyin": ["phiên âm Latinh (Pinyin có dấu thanh cho tiếng Trung, Romaji cho tiếng Nhật [Romaji Hepburn của tiếng Nhật (nihongo rōmaji, VD: watashi wa gakusei desu) - TUYỆT ĐỐI KHÔNG dùng Pinyin hay âm Hán Việt cho chữ Nhật; kanji phải đọc theo âm Nhật (On/Kun)], Romaja cho tiếng Hàn) của ĐÚNG từng câu tương ứng trong \\"transcript\\" theo thứ tự, chỉ điền nếu isCjk=true, ngược lại để mảng rỗng []"], "transcriptTranslation": ["nghĩa tiếng Việt (dịch sát nghĩa, dễ hiểu) của ĐÚNG từng câu tương ứng trong \\"transcript\\" theo thứ tự, LUÔN điền đủ cho mọi ngôn ngữ để người học không phải đọc chay ngôn ngữ gốc mà không hiểu nghĩa"], "translations": [{"original": "câu/cụm từ/khái niệm gốc bằng ngôn ngữ của video", "translated": "nghĩa tiếng Việt, giải thích ngắn nếu là khái niệm", \"importance\": số 3, 2 hoặc 1 (3 = từ then chốt/rất quan trọng với nội dung video, 2 = quan trọng, 1 = ít quan trọng hơn; chỉ điền SỐ, không để trong ngoặc kép), "level": "trình độ của từ này (VD: HSK1-HSK6 cho tiếng Trung, N5-N1 cho tiếng Nhật, TOPIK1-TOPIK6 cho tiếng Hàn, A1-C2 cho tiếng Anh/Âu/Nga; để 'Không rõ' nếu không xác định được)"}, ... ÍT NHẤT 20 từ vựng/khái niệm quan trọng và hay nhất trong video để học (nhiều hơn nếu video có nhiều nội dung đáng học), không cần liệt kê hết cả bài]}\nNếu video KHÔNG có tiếng nói rõ ràng để phân tích ngôn ngữ, vẫn cố gắng phân tích tối đa nội dung nghe/thấy được, đừng bỏ trống.`;
+            const promptA = `Bạn là trợ lý học ngoại ngữ, có thể xử lý bất kỳ ngôn ngữ nói nào trong video (Trung, Nhật, Hàn, Anh, Nga, Ả Rập, v.v). Hãy xem và nghe kỹ TOÀN BỘ video được cung cấp bên dưới TỪ ĐẦU ĐẾN CUỐI, sau đó trả lời DUY NHẤT bằng JSON hợp lệ (không markdown, không bọc trong \`\`\`json, không giải thích thêm), theo đúng cấu trúc:\n{"summary": "Tóm tắt ý chính của video bằng tiếng Việt, khoảng 4-6 câu", "language": "tên ngôn ngữ gốc của video (VD: Tiếng Trung, Tiếng Nhật, Tiếng Hàn, Tiếng Nga, Tiếng Ả Rập, Tiếng Anh...)", "isCjk": true/false (true nếu ngôn ngữ gốc dùng chữ tượng hình Hán/Kana, cần Pinyin/Romaji), "transcript": ["câu 1 bằng ngôn ngữ gốc của video", "câu 2...", "BẮT BUỘC chép LIÊN TỤC theo đúng trình tự thời gian TỪ ĐẦU ĐẾN CUỐI video, KHÔNG được bỏ đoạn giữa hay chỉ chọn lọc rời rạc - phải phủ kín toàn bộ nội dung nói trong video (có thể gộp các câu quá ngắn/lặp/đệm lại cho gọn, trung bình khoảng 1 câu mỗi 4-10 giây tuỳ mật độ nói của video, video càng dài thì transcript càng nhiều câu, không giới hạn số câu)"], "transcriptTime": [số giây (number, tính từ đầu video) ước lượng ĐÚNG thời điểm câu đó BẮT ĐẦU vang lên trong video, tương ứng theo thứ tự với từng câu trong "transcript", PHẢI tăng dần đều theo đúng thứ tự], "transcriptPinyin": ["phiên âm Latinh (Pinyin có dấu thanh cho tiếng Trung, Romaji cho tiếng Nhật [Romaji Hepburn của tiếng Nhật (nihongo rōmaji, VD: watashi wa gakusei desu) - TUYỆT ĐỐI KHÔNG dùng Pinyin hay âm Hán Việt cho chữ Nhật; kanji phải đọc theo âm Nhật (On/Kun)], Romaja cho tiếng Hàn) của ĐÚNG từng câu tương ứng trong \\"transcript\\" theo thứ tự, chỉ điền nếu isCjk=true, ngược lại để mảng rỗng []"], "transcriptTranslation": ["nghĩa tiếng Việt (dịch sát nghĩa, dễ hiểu) của ĐÚNG từng câu tương ứng trong \\"transcript\\" theo thứ tự, LUÔN điền đủ cho mọi ngôn ngữ để người học không phải đọc chay ngôn ngữ gốc mà không hiểu nghĩa"], "translations": [{"original": "câu/cụm từ/khái niệm gốc bằng ngôn ngữ của video", "translated": "nghĩa tiếng Việt, giải thích ngắn nếu là khái niệm", \"importance\": số 3, 2 hoặc 1 (3 = từ then chốt/rất quan trọng với nội dung video, 2 = quan trọng, 1 = ít quan trọng hơn; chỉ điền SỐ, không để trong ngoặc kép), "level": "trình độ của từ này (VD: HSK1-HSK6 cho tiếng Trung, N5-N1 cho tiếng Nhật, TOPIK1-TOPIK6 cho tiếng Hàn, A1-C2 cho tiếng Anh/Âu/Nga; để 'Không rõ' nếu không xác định được)"}, ... ÍT NHẤT 20 từ vựng/khái niệm quan trọng và hay nhất trong video để học (nhiều hơn nếu video có nhiều nội dung đáng học), không cần liệt kê hết cả bài], "glossary": [{"w": "từ/cụm từ đúng như xuất hiện trong transcript (đã tách từ, KHÔNG gồm dấu câu)", "meaning": "nghĩa tiếng Việt ngắn gọn, đúng ngữ cảnh video", "partOfSpeech": "từ loại/chức năng ngữ pháp", "usage": "hoàn cảnh/sắc thái sử dụng (1 câu ngắn)", "example": "1 câu ví dụ ngắn kèm nghĩa tiếng Việt", "pinyin": "phiên âm Latinh nếu isCjk=true, ngược lại để chuỗi rỗng", "level": "trình độ (HSK/JLPT/TOPIK/CEFR) hoặc 'Không rõ'"}, ... mỗi từ/cụm từ có nghĩa xuất hiện trong transcript MỘT mục (không lặp, bỏ từ quá phổ biến như trợ từ/dấu câu), tối đa 150 mục, ưu tiên theo thứ tự xuất hiện] - người học sẽ bấm vào từ trong Văn Bản để xem nghĩa NGAY nên glossary phải phủ rộng các từ trong transcript}\nNếu video KHÔNG có tiếng nói rõ ràng để phân tích ngôn ngữ, vẫn cố gắng phân tích tối đa nội dung nghe/thấy được, đừng bỏ trống.`;
 
             // ===== CHẾ ĐỘ MÔN HỌC (Toán/Lý/Hóa/...): thay Pinyin/từ vựng bằng Mục lục theo mốc thời gian + Công thức + Ải Bí Tịch =====
             const promptB = `Bạn là gia sư giỏi, phân tích video BÀI GIẢNG/KIẾN THỨC MÔN HỌC (Toán, Vật lý, Hóa học, Sinh học, Lịch sử, Địa lý, Ngữ văn, Tin học, Kinh tế, kỹ năng...). Hãy xem và nghe kỹ TOÀN BỘ video từ đầu đến cuối, sau đó trả lời DUY NHẤT bằng JSON hợp lệ (không markdown, không bọc trong ba dấu huyền, không giải thích thêm) theo đúng cấu trúc:
@@ -112,8 +113,9 @@ Yêu cầu: "sections" PHẢI phủ toàn bộ video theo thứ tự thời gian
                 parsed.quiz = Array.isArray(parsed.quiz) ? parsed.quiz : [];
                 setAcademicQuizTitle(`${parsed.subject || 'Môn học'}: ${parsed.topic || 'Bài học'}`.slice(0, 80));
             }
+            if (parsed && parsed.mode !== 'academic') parsed.glossary = normalizeGlossary(parsed.glossary);
             setVideoResult(parsed);
-            playSfx('SUCCESS');
+            playSfx('COMPLETE');
         } catch (e) {
             alert("Phân tích thất bại! Chi tiết: " + shortErr(e.message));
         } finally {
@@ -127,7 +129,7 @@ Yêu cầu: "sections" PHẢI phủ toàn bộ video theo thứ tự thời gian
         const alreadySaved = (user.videoNotes || []).some(n => n.link === videoLink.trim());
         let gainedSpirit = 0;
         // Thưởng lưu bài học video do MÁY CHỦ quyết định (chỉ lần đầu mỗi link, đã áp dụng cảnh giới/x2/bùa) — xem claimVideoReward.
-        const noteCode = await generateAndStoreVideoShareCode({ link: videoLink.trim(), summary: videoResult.summary, translations: videoResult.translations || [], transcript: videoResult.transcript || [], isCjk: videoResult.isCjk || false, transcriptPinyin: videoResult.transcriptPinyin || [], transcriptTranslation: videoResult.transcriptTranslation || [], transcriptTime: videoResult.transcriptTime || [] });
+        const noteCode = await generateAndStoreVideoShareCode({ glossary: videoResult.glossary || {}, link: videoLink.trim(), summary: videoResult.summary, translations: videoResult.translations || [], transcript: videoResult.transcript || [], isCjk: videoResult.isCjk || false, transcriptPinyin: videoResult.transcriptPinyin || [], transcriptTranslation: videoResult.transcriptTranslation || [], transcriptTime: videoResult.transcriptTime || [] });
         const updatePayload = {
             videoNotes: firebase.firestore.FieldValue.arrayUnion({
                 id: Date.now(), link: videoLink.trim(), summary: videoResult.summary,
@@ -142,7 +144,8 @@ Yêu cầu: "sections" PHẢI phủ toàn bộ video theo thứ tự thời gian
                 transcriptPinyin: videoResult.transcriptPinyin || [],
                 transcriptTranslation: videoResult.transcriptTranslation || [],
                 transcriptTime: videoResult.transcriptTime || [],
-                wordCache: wordLookupCache
+                wordCache: wordLookupCache,
+                glossary: videoResult.glossary || {}
             }),
             studySeconds: firebase.firestore.FieldValue.increment(videoStudySeconds)
         };
@@ -161,7 +164,7 @@ Yêu cầu: "sections" PHẢI phủ toàn bộ video theo thứ tự thời gian
         // Mã cũ (định dạng nén LZString dài, lưu từ trước khi cập nhật) hoặc chưa có mã sẵn
         // -> sinh mã số ngắn mới rồi cập nhật luôn lại vào Tàng Kinh Các để lần sau dùng lại mã ngắn này.
         if (!isShortVideoCode(code)) {
-            code = await generateAndStoreVideoShareCode({ link: note.link, summary: note.summary, translations: note.translations || [], transcript: note.transcript || [], isCjk: note.isCjk || false, transcriptPinyin: note.transcriptPinyin || [], transcriptTranslation: note.transcriptTranslation || [], transcriptTime: note.transcriptTime || [] });
+            code = await generateAndStoreVideoShareCode({ glossary: note.glossary || {}, link: note.link, summary: note.summary, translations: note.translations || [], transcript: note.transcript || [], isCjk: note.isCjk || false, transcriptPinyin: note.transcriptPinyin || [], transcriptTranslation: note.transcriptTranslation || [], transcriptTime: note.transcriptTime || [] });
             if (user) {
                 const updatedNotes = (user.videoNotes || []).map(x => x.id === note.id ? { ...x, code } : x);
                 safeUserUpdate(user.uid, { videoNotes: updatedNotes }).catch(()=>{});
@@ -188,7 +191,7 @@ Yêu cầu: "sections" PHẢI phủ toàn bộ video theo thứ tự thời gian
             }
             if (!parsed.link) throw new Error('sai định dạng');
             setVideoLink(parsed.link);
-            setVideoResult({ summary: parsed.summary, translations: parsed.translations || [], transcript: parsed.transcript || [], isCjk: parsed.isCjk || false, transcriptPinyin: parsed.transcriptPinyin || [], transcriptTranslation: parsed.transcriptTranslation || [], transcriptTime: parsed.transcriptTime || [] });
+            setVideoResult({ summary: parsed.summary, translations: parsed.translations || [], transcript: parsed.transcript || [], isCjk: parsed.isCjk || false, transcriptPinyin: parsed.transcriptPinyin || [], transcriptTranslation: parsed.transcriptTranslation || [], transcriptTime: parsed.transcriptTime || [], glossary: normalizeGlossary(parsed.glossary) });
             setWordLookupCache({});
             setVideoQuizActive(false); setVideoQuizRounds([]); setVideoImportCode('');
             playSfx('SUCCESS');
@@ -225,7 +228,7 @@ Yêu cầu: "sections" PHẢI phủ toàn bộ video theo thứ tự thời gian
                     summary: prev?.summary || 'Bộ từ vựng nhập từ Ngọc Giản (.txt/.docx).',
                     translations: [...(prev?.translations || []), ...added],
                     transcript: prev?.transcript || [], isCjk: prev?.isCjk || false,
-                    transcriptPinyin: prev?.transcriptPinyin || [], transcriptTranslation: prev?.transcriptTranslation || [], transcriptTime: prev?.transcriptTime || []
+                    glossary: prev?.glossary || {}, transcriptPinyin: prev?.transcriptPinyin || [], transcriptTranslation: prev?.transcriptTranslation || [], transcriptTime: prev?.transcriptTime || []
                 }));
                 playSfx('SUCCESS');
                 alert(`AI đã thêm ${added.length} cặp từ vựng từ file! Kéo xuống bấm "🧠 ÔN TẬP TỪ VỰNG" để vào ải ngay.`);

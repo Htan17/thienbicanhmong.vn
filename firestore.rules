@@ -93,6 +93,41 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.owner == request.auth.uid || isAdmin());
     }
 
+    // ===== community/{id} (Cộng đồng: đăng MÃ chia sẻ Bí Tịch/Video, không chứa nội dung bài học) =====
+    match /community/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 100;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['type', 'code', 'title', 'desc', 'subject', 'count', 'authorUid', 'authorName', 'likes', 'createdAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.type in ['quiz', 'video']
+        && id == request.resource.data.type + '__' + request.resource.data.code
+        && request.resource.data.code is string && request.resource.data.code.size() >= 8 && request.resource.data.code.size() <= 12
+        && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 80
+        && request.resource.data.desc is string && request.resource.data.desc.size() <= 200
+        && request.resource.data.subject is string && request.resource.data.subject.size() <= 20
+        && request.resource.data.count is number && request.resource.data.count >= 0 && request.resource.data.count <= 999
+        && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 30
+        && request.resource.data.likes == 0
+        && request.resource.data.createdAt is number
+        && ((request.resource.data.type == 'quiz' && exists(/databases/$(database)/documents/quizShares/$(request.resource.data.code)))
+            || (request.resource.data.type == 'video' && exists(/databases/$(database)/documents/videoShares/$(request.resource.data.code))));
+      // chỉ được tăng lượt thích đúng 1 và phải kèm tài liệu "đã thích" của chính mình (ghi cùng lô)
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+        && request.resource.data.likes == resource.data.likes + 1
+        && !exists(/databases/$(database)/documents/community/$(id)/likes/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/community/$(id)/likes/$(request.auth.uid));
+      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isAdmin());
+
+      match /likes/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid;
+        allow list: if false;
+        allow create: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at']);
+        allow update, delete: if false;
+      }
+    }
+
     // ===== meta/* (mốc đặt lại mùa) =====
     match /meta/{docId} {
       allow read: if signedIn();

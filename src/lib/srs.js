@@ -24,6 +24,9 @@ export const SRS = (() => {
         if (!o || !norm(o)) return false;
         const id = hash(norm(o)), ex = S.cards[id], now = Date.now();
         if (ex) { let ch = false; if (!ex.lang && x.lang) { ex.lang = x.lang; ch = true; } [['translated', t], ['pinyin', x.pinyin], ['example', x.example], ['partOfSpeech', x.partOfSpeech]].forEach(([k, v]) => { if (!ex[k] && v) { ex[k] = String(v); ch = true; } }); if (ch) ex.updAt = now; return false; }
+        // Thẻ do migrate() quét lại từ video cũ KHÔNG được hồi sinh nếu người dùng đã xoá (dấu "đã xoá" còn hiệu lực).
+        // Chỉ hành động chủ động (tra từ, học video mới, nhập bộ từ) mới thêm lại và gỡ dấu xoá.
+        if (x.mig && S.del && S.del[id]) return false;
         S.cards[id] = { id, original: String(o).trim(), translated: String(t || x.meaning || '').trim(), pinyin: x.pinyin || '', example: x.example || '', partOfSpeech: x.partOfSpeech || '',
             difficulty: DIFF[norm(x.level).replace(/\s+/g, '')] || 2, createdAt: now, nextReviewAt: now, reviewLevel: 0, state: 'New', reps: 0, lapses: 0, prio: 0, src: x.src || 'video', vid: x.vid || '', lang: x.lang || '', deck: x.deck || '', updAt: now };
         if (S.del) delete S.del[id]; // thẻ đã từng xoá nay được thêm lại -> bỏ dấu "đã xoá"
@@ -31,8 +34,8 @@ export const SRS = (() => {
     };
     const migrate = (user) => { let n = 0;
         (user.videoNotes || []).forEach(v => {
-            const vl = (v.transcript && v.transcript.length) ? langOfText(v.transcript.join('')) : ''; (v.translations || []).forEach(t => { if (add(t.original, t.translated, { level: t.level, pinyin: t.pinyin, src: 'video', vid: v.link, lang: vl })) n++; });
-            Object.entries(v.wordCache || {}).forEach(([k, d]) => { if (d && add(k.split('|')[0], d.meaning, { ...d, src: 'lookup', vid: v.link })) n++; });
+            const vl = (v.transcript && v.transcript.length) ? langOfText(v.transcript.join('')) : ''; (v.translations || []).forEach(t => { if (add(t.original, t.translated, { level: t.level, pinyin: t.pinyin, src: 'video', vid: v.link, lang: vl, mig: 1 })) n++; });
+            Object.entries(v.wordCache || {}).forEach(([k, d]) => { if (d && add(k.split('|')[0], d.meaning, { ...d, src: 'lookup', vid: v.link, mig: 1 })) n++; });
         }); return n; };
     const cloudPush = async () => {
         if (!db || !uid || !navigator.onLine) return;
@@ -41,7 +44,7 @@ export const SRS = (() => {
             for (let i = 0; i < n; i++) b.set(col.doc('deck_' + i), { cards: arr.slice(i * 400, (i + 1) * 400), upd: S.upd });
             for (let i = n; i < (S.shardsN || 0); i++) b.delete(col.doc('deck_' + i)); // thẻ giảm do xoá bộ từ -> dọn shard thừa
             const keep = Object.keys(S.log).sort().slice(-120), log = {}; keep.forEach(k => log[k] = S.log[k]);
-            const del = {}; Object.entries(S.del || {}).sort((a, b) => b[1] - a[1]).slice(0, 600).forEach(([k, t]) => del[k] = t);
+            const del = {}; Object.entries(S.del || {}).sort((a, b) => b[1] - a[1]).slice(0, 2500).forEach(([k, t]) => del[k] = t);
             b.set(col.doc('meta'), { log, quest: S.quest, streak: S.streak, best: S.best || 0, xp: S.xp || 0, shards: n, decks: S.decks || {}, del, upd: S.upd });
             await b.commit(); S.shardsN = n;
         } catch (e) { console.warn('SRS cloud:', e.code || e.message); }
@@ -115,6 +118,23 @@ export const SRS = (() => {
         removeDeck(id) { if (!S || !S.decks || !S.decks[id]) return 0; const t = Date.now(); let n = 0; S.del = S.del || {};
             Object.values(S.cards).forEach(c => { if (c.deck !== id) return; if (c.da) { c.deck = ''; delete c.da; c.updAt = t; } else { delete S.cards[c.id]; S.del[c.id] = t; n++; } });
             delete S.decks[id]; S.del['deck:' + id] = t; persist(); return n; },
+        // ----- XOÁ THEO NGÔN NGỮ / XOÁ TOÀN BỘ + HOÀN TÁC -----
+        // Trả về { n, snap }: n = số thẻ đã xoá, snap = ảnh chụp để undo(snap) trong vài giây đầu. Dấu "đã xoá" giúp máy khác không khôi phục lại;
+        // migrate() cũng không còn hồi sinh các thẻ này từ video cũ (xem add()).
+        removeLang(k) { if (!S) return null; const t = Date.now(); S.del = S.del || {};
+            const ids = Object.values(S.cards).filter(c => langOf(c) === k).map(c => c.id); if (!ids.length) return null;
+            const snap = { cards: ids.map(id => ({ ...S.cards[id] })), decks: [] };
+            ids.forEach(id => { delete S.cards[id]; S.del[id] = t; });
+            Object.values(S.decks || {}).forEach(d => { if (!Object.values(S.cards).some(c => c.deck === d.id)) { snap.decks.push({ ...d }); delete S.decks[d.id]; S.del['deck:' + d.id] = t; } });
+            if (LANG === k) LANG = 'ALL'; persist(); return { n: ids.length, snap }; },
+        removeAll() { if (!S) return null; const t = Date.now(); S.del = S.del || {}; const ids = Object.keys(S.cards); if (!ids.length && !Object.keys(S.decks || {}).length) return null;
+            const snap = { cards: ids.map(id => ({ ...S.cards[id] })), decks: Object.values(S.decks || {}).map(d => ({ ...d })) };
+            ids.forEach(id => { S.del[id] = t; }); snap.decks.forEach(d => { S.del['deck:' + d.id] = t; });
+            S.cards = {}; S.decks = {}; LANG = 'ALL'; persist(); return { n: ids.length, snap }; },
+        undo(snap) { if (!S || !snap) return 0; const t = Date.now(); S.del = S.del || {};
+            (snap.cards || []).forEach(c => { S.cards[c.id] = { ...c, updAt: t }; delete S.del[c.id]; });
+            (snap.decks || []).forEach(d => { S.decks[d.id] = { ...d, upd: t }; delete S.del['deck:' + d.id]; });
+            persist(); return (snap.cards || []).length; },
         // ----- ẢI HỌC THUỘC: ls = số ải đã qua (0..4). Lưu ngay mỗi lần đổi để thoát giữa chừng không mất tiến trình. -----
         deckCards(id) { return Object.values(S.cards).filter(c => c.deck === id); },
         // Lưu câu ví dụ do AI tạo (chỉ khi thẻ chưa có ví dụ, hoặc ví dụ cũ cũng do AI tạo) để không ghi đè ví dụ gốc của người dùng.
