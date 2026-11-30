@@ -53,7 +53,7 @@ export function useQuiz({ core, audio, gemini, exampath, nav }) {
     // 🗺️ Dọn examPathActiveNodeId khi vào 1 Ải THƯỜNG (không thuộc Đạo Lộ) từ Tàng Kinh Các, phòng
     // trường hợp còn sót giá trị cũ từ lần "🚪 Bỏ ải" giữa chừng 1 node Tu Luyện Chi Lộ trước đó -
     // tránh quiz thường bị tính nhầm điểm/tiến độ vào Đạo Lộ.
-    const handleEnterQuiz = (quizData) => { window.__quizStreak = 0; playSfx('POWERUP'); setExamPathActiveNodeId(null); startFreshQuiz(quizData); };
+    const handleEnterQuiz = (quizData) => { playSfx('CLICK'); setExamPathActiveNodeId(null); startFreshQuiz(quizData); };
     const startFreshQuiz = (quizData) => {
         alepRef.current.begin(); // ALEP 0.1
         v2ScoresRef.current = []; setEssayFeedback(null);
@@ -84,9 +84,7 @@ export function useQuiz({ core, audio, gemini, exampath, nav }) {
         try { v2ScoresRef.current[curIdx] = scoreQuestion(activeQuiz[curIdx], isEssay ? {} : (extra && extra.total ? { correctCount: extra.correctCount, total: extra.total } : { correct: isCorrect }), V2_SCORING_CFG); } catch (e) {}
         alepRef.current.recordAnswer(curIdx, activeQuiz[curIdx], isCorrect, eliminatedOptions.length, isEssay ? { essay: { suggestedRatio: null } } : (extra && extra.total ? { ratio: extra.correctCount / extra.total } : undefined)); // ALEP 0.1 (không ném lỗi)
         if (!isEssay) setCorrectAnswers(prev => prev + (isCorrect ? 1 : 0));
-        if (isEssay) playSfx('CLICK');
-        else if (isCorrect) { const st = (window.__quizStreak = (window.__quizStreak || 0) + 1); playSfx(st === 3 ? 'COMBO' : st === 5 ? 'STREAK' : st >= 7 && st % 7 === 0 ? 'POWERUP' : 'CORRECT'); }
-        else { window.__quizStreak = 0; playSfx('WRONG'); }
+        if (isEssay) playSfx('CLICK'); else if (isCorrect) playSfx('CORRECT'); else playSfx('WRONG');
         setShowExplanation(true);
         setAiExplainText(''); // câu mới -> xoá giải thích AI của câu trước
     };
@@ -146,7 +144,7 @@ export function useQuiz({ core, audio, gemini, exampath, nav }) {
                 gainedStones = serverRes.stones || 0; gainedFame = serverRes.fame || 0;
             } catch (re) { console.error('claimQuizReward lỗi:', re); alert('Chưa nhận được phần thưởng từ máy chủ: ' + shortErr((re && re.message) || String(re))); }
             setStonesGained(gainedStones); setFameGained(gainedFame);
-            playSfx('WHOOSH'); // âm tổng kết do màn Kết Quả phát (xem QuizResultScreen)
+            if (finalCorrectCount > 0) playSfx('SUCCESS'); else playSfx('FAIL');
             // 2) Chỉ ghi các trường tiến độ cá nhân (được phép ở client)
             let updatePayload = {};
             if (examPathUpdate) {

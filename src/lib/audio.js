@@ -36,9 +36,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('input', e => { const t = e.target; if (!t || t.type !== 'range') return; const n = Date.now(); if (n - __lastTick < 70) return; __lastTick = n; window.__synthSfx('TICK'); }, true);
 document.addEventListener('change', e => { const t = e.target; if (!t || recentSfx(150)) return; if (t.tagName === 'SELECT' || t.type === 'checkbox' || t.type === 'radio') window.__synthSfx('TOGGLE'); }, true);
 try { new MutationObserver(ms => { if (recentSfx(400) || Date.now() - __lastNote < 600) return;
-    for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue;
-        { const cn0 = typeof n.className === 'string' ? n.className : ''; if (/\bfixed\b/.test(cn0) && /\binset-0\b/.test(cn0) && !n.getAttribute('role')) { __lastNote = Date.now(); window.__synthSfx('WHOOSH'); return; } }
-        const r = n.getAttribute && n.getAttribute('role'), hit = r === 'alert' || r === 'status' ? n : (n.querySelector ? n.querySelector('[role=alert],[role=status]') : null);
+    for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; const r = n.getAttribute && n.getAttribute('role'), hit = r === 'alert' || r === 'status' ? n : (n.querySelector ? n.querySelector('[role=alert],[role=status]') : null);
         if (hit && (hit.textContent || '').trim()) { __lastNote = Date.now(); window.__synthSfx(hit.getAttribute('role') === 'alert' ? 'WARN' : 'NOTIFY'); return; } }
 }).observe(document.body || document.documentElement, { childList: true, subtree: true }); } catch (e) {}
 // 📜 Người dùng tự cuộn tay -> tạm dừng tự cuộn phụ đề 4 giây (hết giật/khựng)
@@ -92,23 +90,7 @@ window.__synthSfx = function(key) {
             COPIED: [[900,0,.04,'sine',.1],[1350,.05,.09,'sine',.1]],
             MAGIC: [[1047,0,.06,'sine',.1],[1319,.06,.06,'sine',.1],[1568,.12,.06,'sine',.1],[2093,.18,.2,'sine',.09],[1760,.3,.2,'sine',.07]],
             SPARKLE: [[1568,0,.05,'sine',.08],[2093,.05,.05,'sine',.08],[2637,.1,.12,'sine',.07]],
-            POWERUP: [[392,0,.07,'triangle',.14],[523,.07,.07,'triangle',.14],[784,.14,.07,'triangle',.14],[1047,.21,.07,'triangle',.14],[1568,.28,.3,'triangle',.12]],
-            WORD: [[880,0,.05,'sine',.1],[1320,.05,.09,'sine',.1],[1760,.11,.14,'sine',.07]],
-            BLOOM: [[1047,0,.06,'triangle',.1],[1319,.06,.06,'triangle',.1],[1568,.12,.06,'triangle',.1],[2093,.18,.22,'sine',.08]],
-            PAGE: [[260,0,.03,'sawtooth',.04],[520,.025,.05,'sawtooth',.04],[1040,.06,.07,'sawtooth',.025]],
-            WHOOSH: [[200,0,.05,'sawtooth',.04],[420,.04,.06,'sawtooth',.05],[880,.09,.08,'sawtooth',.04],[1500,.15,.08,'sawtooth',.02]],
-            ANALYZE: [[392,0,.08,'triangle',.1],[494,.1,.08,'triangle',.1],[587,.2,.08,'triangle',.1],[784,.3,.08,'triangle',.1],[988,.4,.16,'triangle',.1]],
-            COMPLETE: [[523,0,.12,'sine',.14],[659,.1,.12,'sine',.14],[784,.2,.12,'sine',.14],[1047,.3,.12,'sine',.14],[1319,.4,.12,'sine',.14],[1568,.5,.5,'sine',.12],[2093,.52,.5,'sine',.06]],
-            UNDO: [[784,0,.06,'triangle',.12],[587,.06,.06,'triangle',.12],[440,.12,.12,'triangle',.12]],
-            DELETE: [[500,0,.05,'sawtooth',.07],[330,.05,.07,'sawtooth',.07],[200,.11,.14,'sawtooth',.07]],
-            BELL: [[1568,0,.5,'sine',.1],[2349,0,.35,'sine',.05],[3136,0,.2,'sine',.03]],
-            GONG: [[110,0,.9,'sine',.2],[165,0,.7,'sine',.1],[220,0,.5,'triangle',.06]],
-            STAR: [[1760,0,.05,'sine',.08],[2349,.06,.05,'sine',.08],[2960,.12,.05,'sine',.07],[3520,.18,.16,'sine',.06]],
-            DRUM: [[120,0,.09,'triangle',.22],[70,.02,.14,'sine',.2]],
-            ZAP: [[1800,0,.03,'square',.06],[900,.03,.04,'square',.06],[450,.07,.07,'square',.06]],
-            SHIMMER: [[1319,0,.12,'sine',.07],[1568,.05,.12,'sine',.07],[1976,.1,.12,'sine',.07],[2637,.15,.25,'sine',.06]],
-            LOCK: [[400,0,.04,'square',.08],[300,.05,.07,'square',.08]],
-            UNLOCK: [[300,0,.04,'square',.08],[450,.05,.04,'square',.08],[900,.1,.12,'sine',.1]]
+            POWERUP: [[392,0,.07,'triangle',.14],[523,.07,.07,'triangle',.14],[784,.14,.07,'triangle',.14],[1047,.21,.07,'triangle',.14],[1568,.28,.3,'triangle',.12]]
         };
         // Bộ âm thanh (mua ở Cửa Hàng): đổi dạng sóng, cao độ và độ ngân của mọi hiệu ứng
         const PACKS = { default: { t: null, m: 1, d: 1 }, chime: { t: 'sine', m: 1.5, d: 1.7 }, retro: { t: 'square', m: 1, d: .75 }, crystal: { t: 'triangle', m: 2, d: 1.35 }, thunder: { t: 'sawtooth', m: .5, d: 1.45 } };

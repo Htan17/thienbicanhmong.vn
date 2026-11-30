@@ -125,40 +125,18 @@
         ['Kết Bạn Ngẫu Nhiên', 'Kết bạn ngẫu nhiên'], ['Phong Thần Bảng', 'Bảng xếp hạng'], ['Tàng Kinh Các', 'Thư viện học liệu'], ['Ải Bí Tịch', 'Bài luyện tập'], ['Vào Bí Cảnh', 'Đăng nhập'],
         ['Linh Thạch', 'Điểm thưởng'], ['Danh Vọng', 'Thành tích'], ['Đạo Hữu', 'Bạn học'], ['Bang Hội', 'Nhóm học tập'], ['Tông Môn', 'Nhóm học tập'], ['Môn Phái', 'Nhóm học tập'], ['Thế Lực', 'Nhóm học tập'],
         ['Thiên Bảng', 'Bảng xếp hạng'], ['Sư Phụ AI', 'Trợ lý AI'], ['Đạo Lộ', 'Lộ trình'], ['Tu Luyện', 'Luyện tập'], ['Bí Tịch', 'Bộ đề'], ['Trân Bảo', 'Vật phẩm'], ['Di Ngôn', 'Giới thiệu'],
-        ['Lời Sư Phụ', 'Nhận xét của trợ lý'], ['Sư Phụ', 'Trợ lý học tập'], ['Đệ tử', 'Bạn'], ['Đại Đạo Ôn Tập', 'Ôn tập'], ['Khai Nhãn', 'Nhìn & chép'], ['Ngộ Nghĩa', 'Đoán nghĩa'], ['Hồi Ức', 'Nhớ lại'], ['Thử Luyện', 'Kiểm tra'],
-        ['Bí Cảnh', 'Trang chủ'], ['Cảnh giới', 'Cấp độ'], ['Đột phá', 'Lên cấp'], ['Công Trạng', 'Thành tựu'], ['Bùa tha lỗi', 'Lượt bỏ qua lỗi'], ['Tông chủ', 'Bạn'],
         ['Kết Duyên', 'Kết bạn'], ['Tiên Âm', 'Âm thanh'], ['Ải', 'Bài'], ['Đạo Hiệu', 'Tên hiển thị'],
         ['Phàm Nhân', 'Khởi đầu'], ['Luyện Khí', 'Cấp 1 · Khởi đầu'], ['Trúc Cơ', 'Cấp 2 · Cơ bản'], ['Kim Đan', 'Cấp 3 · Vững vàng'], ['Nguyên Anh', 'Cấp 4 · Thành thạo'], ['Hóa Thần', 'Cấp 5 · Giỏi'], ['Đại Thánh', 'Cấp 6 · Xuất sắc'], ['Tiên Tôn', 'Cấp 7 · Bậc thầy']
     ].sort((a, b) => b[0].length - a[0].length);
     const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const RULES = PAIRS.map(([f, t]) => ({ re: new RegExp('(^|[^\\p{L}\\p{N}])(' + esc(f) + ')(?=$|[^\\p{L}\\p{N}])', 'giu'), to: t }));
     const caseLike = (src, to) => (src === src.toUpperCase() && src !== src.toLowerCase()) ? to.toUpperCase() : (src.charAt(0) !== src.charAt(0).toLowerCase() ? to : to.toLowerCase());
-    const trVi = (s) => { let out = s; for (const r of RULES) out = out.replace(r.re, (m, p, w) => p + caseLike(w, r.to)); return out; };
-    // --- Tiếng Anh: tra cả chuỗi trước (nhanh, chính xác), rồi tới từng cụm; mục [vi, Anh Bí Tịch, Anh Học tập] ---
-    const L0 = () => { try { const v = localStorage.getItem('tkbc_lang'); if (v === 'vi' || v === 'en') return v; } catch (e) {} return String(navigator.language || 'vi').toLowerCase().indexOf('vi') === 0 ? 'vi' : 'en'; };
-    window.__lang = L0();
-    const enCache = {};
-    const enSet = (study) => {
-        const k = study ? 's' : 't'; if (enCache[k]) return enCache[k];
-        const pick = ([f, t, st]) => [f, study && st ? st : t];
-        const exact = new Map((window.__EN_PAIRS || []).concat(window.__EN_TERMS || []).map(pick).map(([f, t]) => [f.toLowerCase(), t]));
-        const rules = (window.__EN_TERMS || []).map(pick).filter(([f]) => f.length >= 2).sort((a, b) => b[0].length - a[0].length).map(([f, t]) => ({ re: new RegExp('(^|[^\\p{L}\\p{N}])(' + esc(f) + ')(?=$|[^\\p{L}\\p{N}])', 'giu'), to: t }));
-        return (enCache[k] = { exact, rules });
-    };
-    const trEn = (s) => {
-        const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s); if (!m || !m[2]) return s;
-        const set = enSet(window.__uiMode === 'study'), core = m[2], hit = set.exact.get(core.toLowerCase());
-        if (hit !== undefined) return m[1] + caseLike(core, hit) + m[3];
-        let out = core; for (const r of set.rules) out = out.replace(r.re, (mm, p, w) => p + caseLike(w, r.to));
-        return m[1] + out + m[3];
-    };
-    const transform = (s) => (window.__lang === 'en' ? trEn(s) : (window.__uiMode === 'study' ? trVi(s) : s));
-    window.__term = (s) => (window.__uiMode === 'study' ? trVi(String(s)) : String(s));
+    const transform = (s) => { let out = s; for (const r of RULES) out = out.replace(r.re, (m, p, w) => p + caseLike(w, r.to)); return out; };
+    window.__term = (s) => (window.__uiMode === 'study' ? transform(String(s)) : String(s));
 
     const ATTRS = ['placeholder', 'title', 'aria-label'];
     const txtOrig = new WeakMap(), attrOrig = new WeakMap();
     const skip = (el) => !el || /^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION)$/.test(el.nodeName) || (el.closest && el.closest('[data-noterm]'));
-    const skipAttr = (el) => !el || /^(SCRIPT|STYLE)$/.test(el.nodeName) || (el.closest && el.closest('[data-noterm]'));
     function procText(n) {
         const v = n.nodeValue; if (!v || v.length < 2 || skip(n.parentNode)) return;
         const rec = txtOrig.get(n); if (rec && rec.r === v) return;
@@ -166,7 +144,7 @@
         if (nv !== v) { txtOrig.set(n, { o: v, r: nv }); n.nodeValue = nv; } else if (rec) txtOrig.delete(n);
     }
     function procAttrs(el) {
-        if (el.nodeType !== 1 || skipAttr(el)) return;
+        if (el.nodeType !== 1 || skip(el)) return;
         for (const a of ATTRS) {
             const v = el.getAttribute && el.getAttribute(a); if (!v) continue;
             let rec = attrOrig.get(el); if (rec && rec[a] && rec[a].r === v) continue;
@@ -195,20 +173,17 @@
         try { localStorage.setItem('uiMode', window.__uiMode); } catch (e) {}
         if (obs) { obs.disconnect(); obs = null; }
         const start = () => {
-            restoreAll();
-            if (window.__uiMode !== 'study' && window.__lang !== 'en') { restoreAll(); return; }
+            if (window.__uiMode !== 'study') { restoreAll(); return; }
             walk(document.body);
             obs = new MutationObserver(ms => { for (const m of ms) { if (m.type === 'childList') m.addedNodes.forEach(n => pending.add(n)); else if (m.type === 'characterData') pending.add(m.target); else if (m.type === 'attributes') pending.add(m.target); } if (!raf) raf = requestAnimationFrame(flush); });
             obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
         };
         if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
     };
-    // Đổi ngôn ngữ giao diện (VI/EN): dùng lại cùng bộ máy — hoàn nguyên rồi dịch lại toàn bộ DOM.
-    window.__applyLang = function (l) { window.__lang = l === 'en' ? 'en' : 'vi'; document.documentElement.lang = window.__lang; try { localStorage.setItem('tkbc_lang', window.__lang); } catch (e) {} window.__applyUiMode(window.__uiMode); };
     // Khởi tạo: ưu tiên ?mode=hoctap trên đường dẫn (tiện cho ban giám khảo), sau đó lưu trên thiết bị
     let init = 'thienkieu';
     try { const q = new URLSearchParams(location.search).get('mode'); init = (q === 'hoctap' || q === 'study') ? 'study' : (q === 'thienkieu' ? 'thienkieu' : (localStorage.getItem('uiMode') || 'thienkieu')); } catch (e) {}
-    window.__applyUiMode(init); document.documentElement.lang = window.__lang;
+    window.__applyUiMode(init);
 })();
 
 

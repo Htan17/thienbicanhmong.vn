@@ -3,7 +3,6 @@ import { SRS } from '../../lib/srs.js';
 import { extractYouTubeId } from '../../lib/helpers.js';
 import { geminiGenerateContent } from '../../lib/gemini.js';
 import { shortErr } from '../../lib/format.js';
-import { findInGlossary } from '../../lib/glossary.js';
 
 const { useState, useEffect, useRef, useMemo } = React;
 
@@ -195,14 +194,11 @@ export function useVideoPlayer({ core, audio, gemini }) {
     };
     const lookupWordAction = async (word, contextSentence) => {
         if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) ytPlayerRef.current.pauseVideo();
-        playSfx('WORD');
+        playSfx('CLICK');
         const cacheKey = `${word}|${contextSentence || ''}`;
         // 💾 Đã tra từ này trong video đang xem rồi (kể cả từ lần trước, nếu Bí Tịch đã lưu có kèm
         // bộ nhớ tra từ) -> hiện lại NGAY, không gọi API/không cần "phân tích lại" như trước.
-        if (wordLookupCache[cacheKey]) { setWordLookup({ word, loading: false, data: wordLookupCache[cacheKey], error: null }); playSfx('BLOOM'); return; }
-        // 📖 Từ điển sẵn của video (AI đã phân tích hết nghĩa các từ lúc gán link) -> hiện NGAY, 0 token.
-        const pre = findInGlossary(videoResult && videoResult.glossary, word);
-        if (pre) { setWordLookup({ word, loading: false, data: pre, error: null }); playSfx('BLOOM'); try { SRS.addLookup(word, pre, contextSentence); } catch (e) {} return; }
+        if (wordLookupCache[cacheKey]) { setWordLookup({ word, loading: false, data: wordLookupCache[cacheKey], error: null }); return; }
         if (!anyGeminiKey) return alert("Ngài cần nhập API Key (Gemini) trước!");
         setWordLookup({ word, loading: true, data: null, error: null });
         try {
@@ -220,7 +216,7 @@ export function useVideoPlayer({ core, audio, gemini }) {
         }
     };
     const seekVideoTo = (sec) => {
-        playSfx('PAGE');
+        playSfx('TAB');
         try { const pl = ytPlayerRef.current; if (pl && pl.seekTo) { pl.seekTo(Math.max(0, sec || 0), true); if (pl.playVideo) pl.playVideo(); } } catch (e) {}
     };
     useEffect(() => {

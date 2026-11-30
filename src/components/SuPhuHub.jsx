@@ -1,5 +1,4 @@
 import { firestore } from '../config/firebase.js';
-import { T, langLabel, posLabel, useLang } from '../lib/i18n.js';
 import { SRS, SRS_PERKS, titleOf } from '../lib/srs.js';
 import { safeUserUpdate } from '../lib/userData.js';
 import { isContentBlocked, isContentBlockedBody } from '../lib/contentFilter.js';
@@ -13,7 +12,7 @@ import { buildExamplePrompt, parseExample } from '../lib/aiExample.js';
 import { publishQuizShare, fetchQuizShare } from '../lib/quizShare.js';
 
 // Thanh tiến độ dùng chung (role=progressbar để trình đọc màn hình hiểu). pct: 0-100.
-const Bar = ({ pct: p, color = 'var(--sp-a)', h = 8, label, right }) => { const v = Math.max(0, Math.min(100, Math.round(p || 0)));
+const Bar = ({ pct: p, color = '#eab308', h = 8, label, right }) => { const v = Math.max(0, Math.min(100, Math.round(p || 0)));
     return <div>{(label || right) && <div className="flex justify-between text-[10px] text-zinc-400 mb-0.5"><span>{label}</span><span>{right}</span></div>}
         <div className="bg-zinc-800 w-full overflow-hidden" style={{ height: h }} role="progressbar" aria-label={label || 'Tiến độ'} aria-valuenow={v} aria-valuemin={0} aria-valuemax={100}>
             <div style={{ width: v + '%', height: '100%', background: color, transition: 'width .5s ease' }} /></div></div>; };
@@ -35,13 +34,11 @@ const speakText = (c, rate) => ttsSpeak(c.original, langCodeOf(SRS.langOf(c)), {
 const MODE_KEY = 'suphu_tmode_v1';
 const loadMode = () => { try { const m = localStorage.getItem(MODE_KEY); return TYPING_MODES.some(x => x.k === m) ? m : 'MEANING'; } catch (e) { return 'MEANING'; } };
 
-const SrsBars = ({ data, color = 'var(--sp-a)', labels }) => { const mx = Math.max(1, ...data), w = 100 / data.length;
+const SrsBars = ({ data, color = '#eab308', labels }) => { const mx = Math.max(1, ...data), w = 100 / data.length;
     return <svg viewBox="0 0 100 40" className="w-full h-24" preserveAspectRatio="none">{data.map((v, i) => <rect key={i} x={i * w + 0.4} y={40 - (v / mx) * 38} width={w - 0.8} height={Math.max(0.5, (v / mx) * 38)} fill={color}><title>{(labels ? labels[i] + ': ' : '') + v}</title></rect>)}</svg>; };
 
 export const SuPhuHub = ({ user, onBack, playSfx }) => {
     const { useState, useEffect, useRef } = React;
-    useLang();
-    const [undoSnap, setUndoSnap] = useState(null); // ảnh chụp để hoàn tác sau khi xoá ngôn ngữ/toàn bộ (12 giây)
     const [tv, tick] = useState(0); const [tab, setTab] = useState('SUPHU'); const [sess, setSess] = useState(null); const [sum, setSum] = useState(null); const [msg, setMsg] = useState('');
     const [tmode, setTmodeRaw] = useState(loadMode);
     const [qOpen, setQOpen] = useState(false), [qScope, setQScope] = useState('WEAK'), [qCount, setQCount] = useState(10), [qTitle, setQTitle] = useState(''), [qBusy, setQBusy] = useState(false), [qMsg, setQMsg] = useState(null);
@@ -219,10 +216,6 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
         const q = SRS.startDeck(id).map(c => ({ ...c, mode: pickMode(c, dk.mode || 'BOTH', { tts: TTS_OK() }) }));
         if (!q.length) return setImpMsg({ ok: false, t: 'Bộ "' + dk.name + '" chưa có thẻ đến hạn ôn. Quay lại sau nhé!' });
         retry.current = new Set(); t0.current = Date.now(); setSess({ q, i: 0, typed: '', res: null, hint: 0, ok: 0, bad: 0, forgiveUsed: false, lu: 0, combo: 0, deck: dk.name }); setSum(null); setMsg(''); setTab('REVIEW'); };
-    const armUndo = (r) => { if (!r) return; setUndoSnap(r); clearTimeout(armUndo.t); armUndo.t = setTimeout(() => setUndoSnap(null), 12000); playSfx && playSfx('DELETE'); };
-    const undoRemove = () => { if (!undoSnap) return; const n = SRS.undo(undoSnap.snap); setUndoSnap(null); playSfx && playSfx('UNDO'); setMsg(T('Đã khôi phục ' + n + ' thẻ.', 'Restored ' + n + ' cards.')); };
-    const removeLangGroup = async () => { const l = langs.find(x => x.k === curLang); if (!l) return; if (await askConfirm(T('Xoá toàn bộ ' + l.n + ' thẻ ' + langLabel(l.k) + ' cùng tiến độ ôn? Có thể hoàn tác trong 12 giây.', 'Delete all ' + l.n + ' ' + langLabel(l.k) + ' cards and their review progress? You can undo within 12 seconds.'))) armUndo(SRS.removeLang(l.k)); };
-    const removeEverything = async () => { const tot = langs.reduce((a, l) => a + l.n, 0); if (await askConfirm(T('Xoá TOÀN BỘ ' + tot + ' thẻ ở mọi ngôn ngữ cùng các bộ từ? Có thể hoàn tác trong 12 giây.', 'Delete ALL ' + tot + ' cards in every language, plus all decks? You can undo within 12 seconds.'))) armUndo(SRS.removeAll()); };
     const removeDeck = async d => { if (await askConfirm('Xoá bộ "' + d.name + '" (' + d.n + ' từ)? Các thẻ do bộ này tạo sẽ bị xoá cùng tiến độ ôn.')) { SRS.removeDeck(d.id); playSfx && playSfx('CLICK'); } };
     const modePicker = () => <div className="space-y-1"><p className="text-[10px] font-black text-purple-300 uppercase">Chế độ gõ văn bản</p>
         <div className="grid grid-cols-5 gap-1">{TYPING_MODES.map(m => <button key={m.k} onClick={() => { playSfx && playSfx('TOGGLE'); setTmode(m.k); }} aria-pressed={tmode === m.k} className={'py-2 min-h-[44px] text-[10px] font-black border leading-tight ' + (tmode === m.k ? 'bg-purple-600 text-black border-purple-400' : 'border-zinc-700 text-zinc-400')}><span className="block text-base" aria-hidden="true">{{ MEANING: '🈶', WORD: '⌨️', SENTENCE: '📝', MIXED: '🎲', LISTEN: '🎧' }[m.k]}</span>{m.n}</button>)}</div>
@@ -238,12 +231,7 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
             </div>
             <div className="flex gap-1 mb-2">{[['SUPHU', 'SƯ PHỤ'], ['REVIEW', 'ĐẠI ĐẠO ÔN TẬP'], ['STATS', 'THỐNG KÊ']].map(([k, n]) =>
                 <button key={k} onClick={() => { playSfx && playSfx('TAB'); setTab(k); }} className={'flex-1 py-3 min-h-[44px] text-[11px] font-black border ' + (tab === k ? 'bg-yellow-500 text-black border-yellow-500' : 'border-zinc-700 text-zinc-400')}>{n}</button>)}</div>
-            {!sess && langs.length > 0 && <div className="flex gap-1 mb-2 overflow-x-auto pb-1 custom-scrollbar">{[{ k: 'ALL', n: langs.reduce((a, l) => a + l.n, 0), due: langs.reduce((a, l) => a + l.due, 0) }, ...langs].map(l => <button key={l.k} onClick={() => SRS.setLang(l.k)} className={'flex-shrink-0 px-2 py-1 text-[10px] font-black border whitespace-nowrap ' + (curLang === l.k ? 'bg-cyan-600 text-black border-cyan-400' : 'border-zinc-700 text-zinc-400')}>{l.k === 'ALL' ? '🌐 ' + langLabel('ALL') : langLabel(l.k)} · {l.n}{l.due ? ' (' + l.due + T(' cần ôn', ' due') + ')' : ''}</button>)}</div>}
-            {!sess && (langs.length > 0 || undoSnap) && <div className="mb-2 flex flex-wrap items-center gap-2" data-noterm>
-                {curLang !== 'ALL' && langs.some(l => l.k === curLang) && <button onClick={removeLangGroup} className="px-2 min-h-[36px] text-[10px] font-black border border-red-900/70 text-red-400 hover:bg-red-900/30">🗑 {T('Xoá nhóm ', 'Delete ')}{langLabel(curLang)} ({(langs.find(l => l.k === curLang) || {}).n})</button>}
-                {curLang === 'ALL' && langs.length > 1 && <button onClick={removeEverything} className="px-2 min-h-[36px] text-[10px] font-black border border-zinc-700 text-zinc-400 hover:text-red-400 hover:border-red-900/70">🗑 {T('Xoá toàn bộ thẻ', 'Delete all cards')}</button>}
-                {undoSnap && <button onClick={undoRemove} className="px-2 min-h-[36px] text-[10px] font-black border border-emerald-600 text-emerald-300 bg-emerald-900/20">↩ {T('Hoàn tác (đã xoá ', 'Undo (deleted ')}{undoSnap.n}{T(' thẻ)', ' cards)')}</button>}
-            </div>}
+            {!sess && langs.length > 0 && <div className="flex gap-1 mb-2 overflow-x-auto pb-1 custom-scrollbar">{[{ k: 'ALL', n: langs.reduce((a, l) => a + l.n, 0), due: langs.reduce((a, l) => a + l.due, 0) }, ...langs].map(l => <button key={l.k} onClick={() => SRS.setLang(l.k)} className={'flex-shrink-0 px-2 py-1 text-[10px] font-black border whitespace-nowrap ' + (curLang === l.k ? 'bg-cyan-600 text-black border-cyan-400' : 'border-zinc-700 text-zinc-400')}>{l.k === 'ALL' ? '🌐 Tất cả' : l.k} · {l.n}{l.due ? ' (' + l.due + ' cần ôn)' : ''}</button>)}</div>}
             <div ref={scrollRef} className="flex-1 overflow-y-auto custom-scrollbar pr-1 space-y-3" style={{ paddingBottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))', overscrollBehavior: 'contain' }}>
                 {tab === 'SUPHU' && <>
                     <div className="bg-gradient-to-br from-indigo-950 to-black border border-indigo-500/60 p-3 space-y-1">
@@ -306,12 +294,12 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                     {decks.length > 0 && <div className="bg-black/50 border border-sky-900/60 p-3 space-y-2">
                         <p className="text-[10px] font-black text-sky-300 uppercase">📚 Bộ từ của bạn (luyện gõ)</p>
                         {decks.map(d => <div key={d.id} className="border border-zinc-800 p-2 space-y-1.5">
-                            <div className="flex justify-between items-start gap-2"><div className="min-w-0"><p className="text-xs font-black text-white truncate">{d.name}</p><p className="text-[10px] text-zinc-500">{d.lang ? langLabel(d.lang) : '—'} · {d.n} từ · {d.due} đến hạn</p></div><button onClick={() => removeDeck(d)} aria-label={'Xoá bộ ' + d.name} className="px-2 min-h-[36px] min-w-[36px] text-red-400 border border-red-900/60">🗑</button></div>
-                            <Bar pct={d.pathPct} color="var(--sp-b)" h={8} label="🏯 Tiến trình học thuộc (4 ải)" right={d.st[4] + '/' + d.n + ' thuộc lòng · ' + d.pathPct + '%'} />
+                            <div className="flex justify-between items-start gap-2"><div className="min-w-0"><p className="text-xs font-black text-white truncate">{d.name}</p><p className="text-[10px] text-zinc-500">{d.lang || '—'} · {d.n} từ · {d.due} đến hạn</p></div><button onClick={() => removeDeck(d)} aria-label={'Xoá bộ ' + d.name} className="px-2 min-h-[36px] min-w-[36px] text-red-400 border border-red-900/60">🗑</button></div>
+                            <Bar pct={d.pathPct} color="#a855f7" h={8} label="🏯 Tiến trình học thuộc (4 ải)" right={d.st[4] + '/' + d.n + ' thuộc lòng · ' + d.pathPct + '%'} />
                             <div className="grid grid-cols-5 gap-1 text-center" role="list" aria-label="Số từ ở mỗi ải">{[...PATH_STAGES.map((st, k) => ({ ic: st.ic, n: st.n, c: d.st[k] })), { ic: '🏆', n: 'Thuộc', c: d.st[4] }].map((x, k) => <div key={k} role="listitem" className={'border py-1 ' + (x.c ? (k === 4 ? 'border-emerald-700' : 'border-purple-800') : 'border-zinc-800 opacity-60')}><div className="text-sm" aria-hidden="true">{x.ic}</div><div className="text-[10px] text-zinc-400 leading-tight">{x.n}</div><div className="text-xs font-black text-white">{x.c}</div></div>)}</div>
                             {d.remaining > 0 ? <button onClick={() => startPath(d.id)} className="w-full bg-purple-500 text-black py-3 min-h-[48px] text-[11px] font-black uppercase">⚔️ VÀO ẢI HỌC THUỘC ({Math.min(PATH_BATCH, d.remaining)} từ)</button>
                                 : <div className="flex gap-1 items-center"><p className="flex-1 text-xs text-emerald-300 font-black">🏆 Đã thuộc lòng cả bộ</p><button onClick={() => resetPath(d)} className="px-3 min-h-[44px] text-[10px] font-black border border-purple-700 text-purple-300">HỌC LẠI TỪ ĐẦU</button></div>}
-                            <Bar pct={d.pct} color="var(--sp-c)" h={5} label="Độ ghi nhớ theo lịch ôn" right={d.pct + '% · thuộc ' + d.mastered + '/' + d.n} />
+                            <Bar pct={d.pct} color="#06b6d4" h={5} label="Độ ghi nhớ theo lịch ôn" right={d.pct + '% · thuộc ' + d.mastered + '/' + d.n} />
                             <div className="grid grid-cols-3 gap-1">{DECK_MODES.map(m => <button key={m.k} onClick={() => SRS.setDeck(d.id, { mode: m.k })} aria-pressed={d.mode === m.k} className={'py-1.5 min-h-[40px] text-[10px] font-black border leading-tight ' + (d.mode === m.k ? 'bg-sky-600 text-black border-sky-400' : 'border-zinc-700 text-zinc-400')}>{m.n}</button>)}</div>
                             <button onClick={() => startDeckSession(d.id)} className={'w-full py-2.5 min-h-[44px] text-[11px] font-black uppercase ' + (d.due ? 'bg-emerald-500 text-black' : 'border border-zinc-700 text-zinc-500')}>⌨️ ÔN LỊCH SRS ({d.due} đến hạn)</button>
                         </div>)}
@@ -320,12 +308,12 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                     <div className="bg-black/50 border border-emerald-900/60 p-3 space-y-2">
                         <p className="text-[10px] font-black text-emerald-400 uppercase">Tiến độ học tập</p>
                         <Bar pct={pct(todayN, 20)} color="#22c55e" label="Ôn hôm nay (mục tiêu 20 thẻ)" right={Math.min(todayN, 20) + '/20'} />
-                        <Bar pct={memPct} color="var(--sp-c)" label="Độ ghi nhớ trung bình" right={memPct + '%'} />
-                        <Bar pct={pct(startedN, vc.length)} color="var(--sp-a)" label="Thẻ đã bắt đầu học" right={startedN + '/' + vc.length} />
+                        <Bar pct={memPct} color="#06b6d4" label="Độ ghi nhớ trung bình" right={memPct + '%'} />
+                        <Bar pct={pct(startedN, vc.length)} color="#f59e0b" label="Thẻ đã bắt đầu học" right={startedN + '/' + vc.length} />
                         <Bar pct={pct(st.by.Mastered, st.total)} color="#10b981" label="Đã thành thạo" right={st.by.Mastered + '/' + st.total} />
-                        <Bar pct={sp.pct} color="var(--sp-b)" label={sp.next ? 'Chuỗi tu luyện tới mốc ' + sp.next + ' ngày' : 'Chuỗi tu luyện: đã đạt mốc cao nhất'} right={st.streak + (sp.next ? '/' + sp.next : '') + ' ngày'} />
+                        <Bar pct={sp.pct} color="#a855f7" label={sp.next ? 'Chuỗi tu luyện tới mốc ' + sp.next + ' ngày' : 'Chuỗi tu luyện: đã đạt mốc cao nhất'} right={st.streak + (sp.next ? '/' + sp.next : '') + ' ngày'} />
                         {LP.length > 0 && <div className="pt-1 space-y-1.5 border-t border-zinc-800"><p className="text-[10px] text-zinc-500 uppercase">Theo ngôn ngữ</p>
-                            {LP.map(g => <Bar key={g.k} pct={g.pct} color="var(--sp-a)" h={6} label={g.k + ' · ' + g.n + ' thẻ'} right={g.pct + '% · thuộc ' + g.mastered} />)}</div>}
+                            {LP.map(g => <Bar key={g.k} pct={g.pct} color="#eab308" h={6} label={g.k + ' · ' + g.n + ' thẻ'} right={g.pct + '% · thuộc ' + g.mastered} />)}</div>}
                     </div>
                     <div className="bg-black/50 border border-yellow-800/60 p-3 space-y-2">
                         <div className="flex justify-between items-center"><p className="text-[10px] font-black text-yellow-500 uppercase">Cảnh giới ôn luyện: Lv{xi.lv}{xi.max ? ' (TỐI ĐA)' : ''}</p><span className="text-[10px] text-zinc-500">{xi.xp} EXP{xi.next ? ' / ' + xi.next : ''}</span></div>
@@ -347,18 +335,18 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                         {A.vid ? <p className="text-[11px] text-zinc-300 break-all">Xem lại: {(A.vid.summary || A.vid.link).slice(0, 80)}</p> : <p className="text-[11px] text-zinc-400">Chưa có video liên quan. Hãy học thêm 1 video mới ở mục Học Qua Video.</p>}</div>
                 </>}
                 {tab === 'REVIEW' && (sess ? <div className="space-y-3">
-                    <div className="space-y-1 sticky top-0 z-10 bg-black/90 pb-1"><div className="flex justify-between items-center text-[10px] text-zinc-400 font-black"><span title={T('Lượt hiện tại / tổng lượt (từ sai được xếp lại nên tổng có thể tăng)', 'Current turn / total turns (missed words are re-queued, so the total can grow)')}>{T('Lượt ', 'Turn ')}{sess.i + 1}/{sess.q.length}</span><span className="border border-purple-600 text-purple-300 px-1.5 text-[10px]">{sess.path ? 'Ải ' + c.stage + ' · ' + PATH_STAGES[c.stage - 1].n : MODE_LABEL[c.mode || 'MEANING']}</span>{(sess.combo || 0) >= 3 && <span className="text-orange-300" aria-label={'Chuỗi đúng liên tiếp ' + sess.combo}>🔥 x{sess.combo}</span>}<span className="text-emerald-400">Nhớ {sess.ok}</span><span className="text-red-400">Quên {sess.bad}</span></div>
+                    <div className="space-y-1 sticky top-0 z-10 bg-black/90 pb-1"><div className="flex justify-between items-center text-[10px] text-zinc-400 font-black"><span>{sess.i + 1}/{sess.q.length}</span><span className="border border-purple-600 text-purple-300 px-1.5 text-[10px]">{sess.path ? 'Ải ' + c.stage + ' · ' + PATH_STAGES[c.stage - 1].n : MODE_LABEL[c.mode || 'MEANING']}</span>{(sess.combo || 0) >= 3 && <span className="text-orange-300" aria-label={'Chuỗi đúng liên tiếp ' + sess.combo}>🔥 x{sess.combo}</span>}<span className="text-emerald-400">Nhớ {sess.ok}</span><span className="text-red-400">Quên {sess.bad}</span></div>
                         {sess.path ? <>
-                            <Bar pct={sessionPathPct(sess.start, sess.cur)} color="var(--sp-b)" h={8} label={'🏯 ' + sess.deck + ' · tiến trình học thuộc'} right={(sess.grad || 0) + '/' + sess.words + ' từ thuộc · ' + sessionPathPct(sess.start, sess.cur) + '%'} />
+                            <Bar pct={sessionPathPct(sess.start, sess.cur)} color="#a855f7" h={8} label={'🏯 ' + sess.deck + ' · tiến trình học thuộc'} right={(sess.grad || 0) + '/' + sess.words + ' từ thuộc · ' + sessionPathPct(sess.start, sess.cur) + '%'} />
                             <div className="flex gap-1" role="img" aria-label={'Đang ở ải ' + c.stage + ' trên ' + PATH_DONE}>{PATH_STAGES.map(st => <div key={st.k} className={'flex-1 text-center text-[10px] py-1 border ' + (st.k === c.stage ? 'border-purple-400 bg-purple-600/30 text-purple-200 font-black' : st.k < c.stage ? 'border-emerald-700 text-emerald-300' : 'border-zinc-800 text-zinc-600')}><span aria-hidden="true">{st.ic}</span> {st.k}</div>)}</div></>
-                            : <Bar pct={pct(sess.i, sess.q.length)} color="var(--sp-a)" h={8} label={sess.deck ? 'Bộ: ' + sess.deck : 'Tiến độ phiên ôn'} right={pct(sess.i, sess.q.length) + '%'} />}
+                            : <Bar pct={pct(sess.i, sess.q.length)} color="#eab308" h={8} label={sess.deck ? 'Bộ: ' + sess.deck : 'Tiến độ phiên ôn'} right={pct(sess.i, sess.q.length) + '%'} />}
                         <div className="flex h-1.5 w-full bg-zinc-800 overflow-hidden" aria-hidden="true"><div style={{ width: pct(sess.ok, sess.q.length) + '%', background: '#10b981', transition: 'width .4s' }} /><div style={{ width: pct(sess.bad, sess.q.length) + '%', background: '#ef4444', transition: 'width .4s' }} /></div></div>
                     {sess.lu ? <div className="bg-yellow-500 text-black text-center text-[11px] font-black py-1.5 animate-pulse">⚡ THĂNG CẤP! Cảnh giới Lv{sess.lu} · +{100 * sess.lu} Linh Thạch{SRS_PERKS.find(pk => pk.lv === sess.lu) ? ' · Mở khóa: ' + SRS_PERKS.find(pk => pk.lv === sess.lu).n : ''}</div> : null}
                     <div aria-live="polite" className={'min-h-[160px] bg-zinc-950 border-2 p-4 flex flex-col items-center justify-center text-center select-none transition-colors ' + (!sess.res ? 'border-yellow-600/70' : sess.res.ok ? 'border-emerald-500 sp-ok' : sess.res.forgiven ? 'border-cyan-500' : 'border-red-500 sp-bad')}>
                         {(() => { const md = c.mode || 'MEANING', cl = md === 'SENTENCE' ? blankSentence(c.example, c.original) : null, h2 = md === 'MEANING' ? c.example : md === 'LISTEN' ? c.translated : (c.pinyin || (md === 'WORD' && c.example ? blankSentence(c.example, c.original).text : '')); return <>
                             {md === 'COPY' && <><p className="text-3xl font-black text-white break-words">{c.original}</p>{c.pinyin && <p className="text-sm text-yellow-400 italic mt-1">{c.pinyin}</p>}<p className="text-lg text-cyan-300 font-bold mt-2">{c.translated}</p>{c.example && <p className="text-xs text-zinc-400 italic mt-2">{c.example}</p>}<button onClick={() => speak(c)} className="mt-2 text-[10px] border border-cyan-700 text-cyan-300 px-3 py-2 min-h-[40px] font-black">🔊 NGHE</button></>}
                             {md === 'MEANING' && <><p className="text-3xl font-black text-white break-words">{c.original}</p>{c.pinyin && <p className="text-sm text-yellow-400 italic mt-1">{c.pinyin}</p>}</>}
-                            {md === 'WORD' && <><p className="text-2xl font-black text-cyan-300 break-words">{c.translated}</p>{c.partOfSpeech && <p className="text-[10px] text-purple-300 mt-1">{posLabel(c.partOfSpeech)}</p>}</>}
+                            {md === 'WORD' && <><p className="text-2xl font-black text-cyan-300 break-words">{c.translated}</p>{c.partOfSpeech && <p className="text-[10px] text-purple-300 uppercase mt-1">{c.partOfSpeech}</p>}</>}
                             {md === 'LISTEN' && <><p className="text-[11px] text-purple-300 uppercase">Nghe và gõ lại từ bạn nghe được</p><div className="flex gap-2 mt-3 justify-center"><button onClick={() => speak(c)} className="px-4 py-3 min-h-[48px] bg-cyan-600 text-black font-black text-xs">🔊 NGHE LẠI</button><button onClick={() => speak(c, 0.6)} className="px-4 py-3 min-h-[48px] border border-cyan-600 text-cyan-300 font-black text-xs">🐢 CHẬM</button></div>{!TTS_OK() && <p className="text-[10px] text-orange-300 mt-2">Máy chưa hỗ trợ đọc tiếng.</p>}</>}
                             {md === 'SENTENCE' && <><p className="text-xl font-black text-white break-words leading-relaxed">{cl.text}</p><p className="text-xs text-cyan-300 mt-2">Nghĩa của từ cần điền: <b>{c.translated}</b></p></>}
                             {xi.lv >= 4 && md === 'MEANING' && <button onClick={() => speak(c)} className="mt-2 text-[10px] border border-cyan-700 text-cyan-300 px-2 py-1 font-black">🔊 NGHE</button>}
@@ -371,7 +359,7 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                             <p className="text-lg text-cyan-300 font-bold">{(c.mode || 'MEANING') === 'MEANING' ? c.translated : c.original}</p>
                             {SPELL_MODES.has(c.mode || 'MEANING') && isEnglishWord(c.original) && sess.typed && normalizeWord(sess.typed) !== normalizeWord(c.original) && <div className="space-y-0.5"><SpellMarks typed={sess.typed} answer={c.original} />{sess.res.ok && <p className="text-[10px] text-orange-300">Đúng nhưng chưa chuẩn chính tả — bật "Chính tả chặt" để luyện viết đúng từng chữ.</p>}</div>}
                             {(c.mode || 'MEANING') !== 'MEANING' && <>{c.pinyin && <p className="text-sm text-yellow-400 italic">{c.pinyin}</p>}<p className="text-sm text-zinc-300">{c.translated}</p>{xi.lv >= 4 && <button onClick={() => speak(c)} className="text-[10px] border border-cyan-700 text-cyan-300 px-2 py-1 font-black">🔊 NGHE</button>}</>}
-                            {c.partOfSpeech && <p className="text-[10px] text-purple-300">{posLabel(c.partOfSpeech)}</p>}
+                            {c.partOfSpeech && <p className="text-[10px] text-purple-300 uppercase">{c.partOfSpeech}</p>}
                             {(() => { const ex = exMap[c.id] || (c.example ? { s: c.example, vi: c.exampleVi || '' } : null), lc = langCodeOf(SRS.langOf(c)); return <div className="w-full max-w-sm mx-auto space-y-1 pt-1">
                                 {ex && <div className="border border-zinc-700 bg-black/40 p-2 text-left space-y-0.5">
                                     <p className="text-[10px] text-purple-300 uppercase">Ví dụ{(exMap[c.id] || c.exampleAi) ? ' · AI tạo' : ''}</p>
@@ -380,7 +368,7 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                                 <button disabled={exBusy} onClick={() => genExample(c)} className="w-full min-h-[40px] text-[10px] font-black border border-fuchsia-600 text-fuchsia-300 disabled:opacity-50">{exBusy ? '🤖 AI ĐANG VIẾT CÂU...' : ex ? '🔄 VÍ DỤ KHÁC (AI)' : '🤖 TẠO VÍ DỤ BẰNG AI'}</button>
                                 {exMsg && <p className="text-[10px] text-orange-300" role="status">{exMsg}</p>}</div>; })()}
                             {c.path && <p className={'text-xs font-black ' + (sess.res.ok ? 'text-emerald-300' : sess.res.forgiven ? 'text-cyan-300' : 'text-orange-300')} role="status">{sess.res.forgiven ? '🛡️ Giữ nguyên ải này, sẽ gặp lại' : sess.res.ok ? ((sess.hint || 0) > 0 && c.stage >= 3 ? '💡 Dùng gợi ý nên chưa tính qua ải ' + c.stage + ', sẽ gặp lại' : c.stage >= PATH_DONE ? '🏆 Thuộc lòng! Từ này vào lịch ôn cách quãng' : '✅ Qua ải ' + c.stage + '! Tiếp: ải ' + (c.stage + 1) + ' · ' + PATH_STAGES[c.stage].n) : '↩️ Lùi về ải ' + Math.max(1, c.stage - 1) + ((c.wrong || 0) + 1 >= PATH_MAX_WRONG ? ' · đây là lần cuối trong phiên' : ', sẽ gặp lại')}</p>}
-                            <div className="max-w-[220px] mx-auto pt-1"><Bar pct={pct(c.reviewLevel, 7)} color="var(--sp-c)" h={5} label="Cấp ghi nhớ của thẻ" right={Math.min(7, c.reviewLevel || 0) + '/7'} /></div>
+                            <div className="max-w-[220px] mx-auto pt-1"><Bar pct={pct(c.reviewLevel, 7)} color="#06b6d4" h={5} label="Cấp ghi nhớ của thẻ" right={Math.min(7, c.reviewLevel || 0) + '/7'} /></div>
                         </div>}
                     </div>
                     {!sess.res ? <>
@@ -400,7 +388,7 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                     </div></div>}
                 </div> : sum ? <div className="space-y-3">
                     <div className="bg-black/60 border border-yellow-600 p-3 text-center"><p className="text-yellow-500 font-black uppercase text-sm">Kết thúc phiên</p><p className="text-xs text-white mt-1">Nhớ {sum.ok} · Quên {sum.bad}{sum.bonus ? ' · +100 Danh Vọng vì ôn hết hôm nay' : ''}</p>
-                        <div className="mt-2 space-y-1.5 text-left"><Bar pct={pct(sum.ok, sum.ok + sum.bad)} color="#10b981" label="Độ chính xác phiên này" right={pct(sum.ok, sum.ok + sum.bad) + '%'} /><Bar pct={pct(sum.a.st.by.Mastered, sum.a.st.total)} color="var(--sp-c)" label="Đã thành thạo toàn bộ thẻ" right={sum.a.st.by.Mastered + '/' + sum.a.st.total} /></div>
+                        <div className="mt-2 space-y-1.5 text-left"><Bar pct={pct(sum.ok, sum.ok + sum.bad)} color="#10b981" label="Độ chính xác phiên này" right={pct(sum.ok, sum.ok + sum.bad) + '%'} /><Bar pct={pct(sum.a.st.by.Mastered, sum.a.st.total)} color="#06b6d4" label="Đã thành thạo toàn bộ thẻ" right={sum.a.st.by.Mastered + '/' + sum.a.st.total} /></div>
                         {sum.path && <div className="mt-3 text-left space-y-2"><p className="text-sm font-black text-purple-300 text-center">🏯 {sum.path.grad}/{sum.path.words} từ đã thuộc lòng</p>
                             {sum.path.weak.length > 0 && <div><p className="text-[10px] text-orange-300 uppercase">Từ cần chú ý</p>{sum.path.weak.map((w, i) => <p key={i} className="text-xs text-zinc-300">{w.original} → {w.translated} <span className="text-red-400">({w.wrong} lần sai)</span></p>)}</div>}
                             {sum.path.remaining > 0 ? <button onClick={() => startPath(sum.path.deckId)} className="w-full bg-purple-500 text-black py-3 min-h-[48px] text-[11px] font-black uppercase">⚔️ VÀO ẢI TIẾP (còn {sum.path.remaining} từ)</button> : <p className="text-sm text-emerald-300 text-center font-black">🏆 Bạn đã thuộc lòng cả bộ "{sum.path.deck}"!</p>}</div>}
@@ -422,8 +410,8 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                     <div className="bg-black/50 border border-zinc-800 p-3 space-y-1.5"><p className="text-[10px] font-black text-yellow-500 uppercase">Tiến độ theo trạng thái thẻ</p>
                         {[['New', 'Mới', '#71717a'], ['Learning', 'Đang học', '#f59e0b'], ['Review', 'Ôn tập', '#06b6d4'], ['Mastered', 'Đã thuộc', '#10b981']].map(([k, n, col]) => <Bar key={k} pct={pct(st.by[k], st.total)} color={col} h={6} label={n} right={st.by[k] + ' (' + pct(st.by[k], st.total) + '%)'} />)}</div>
                     <div className="bg-black/50 border border-zinc-800 p-3 space-y-1.5"><p className="text-[10px] font-black text-yellow-500 uppercase">Độ chính xác theo chế độ gõ (30 ngày)</p>
-                        {Object.keys(MODE_LABEL).map(k => <Bar key={k} pct={pct(MS[k].o, MS[k].t)} color="var(--sp-b)" h={6} label={MODE_LABEL[k]} right={MS[k].t ? MS[k].o + '/' + MS[k].t + ' (' + pct(MS[k].o, MS[k].t) + '%)' : 'chưa luyện'} />)}</div>
-                    <div className="bg-black/50 border border-zinc-800 p-3"><p className="text-[10px] font-black text-yellow-500 uppercase">Thời gian học 14 ngày (phút)</p><SrsBars data={st.secs14} color="var(--sp-c)" /></div>
+                        {Object.keys(MODE_LABEL).map(k => <Bar key={k} pct={pct(MS[k].o, MS[k].t)} color="#a855f7" h={6} label={MODE_LABEL[k]} right={MS[k].t ? MS[k].o + '/' + MS[k].t + ' (' + pct(MS[k].o, MS[k].t) + '%)' : 'chưa luyện'} />)}</div>
+                    <div className="bg-black/50 border border-zinc-800 p-3"><p className="text-[10px] font-black text-yellow-500 uppercase">Thời gian học 14 ngày (phút)</p><SrsBars data={st.secs14} color="#06b6d4" /></div>
                     <div className="bg-black/50 border border-zinc-800 p-3"><p className="text-[10px] font-black text-yellow-500 uppercase">Số thẻ đã ôn mỗi ngày (30 ngày)</p><SrsBars data={st.rev30} /></div>
                 </div>}
             </div>

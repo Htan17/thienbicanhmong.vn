@@ -1,19 +1,4 @@
 # CHANGELOG
-## V15.0.0-rc.0 — REV10 (2026-11-30) — Cộng đồng mã chia sẻ, màn kết ải mới, phông chữ & hiệu ứng, thêm âm thanh
-- **Cộng Đồng** (`src/features/community`, `src/lib/community.js`, nút ở Tàng Kinh Các): đăng MÃ chia sẻ Bí Tịch/Video (không chứa nội dung bài), kiểm tra mã trước khi đăng, tiêu đề/mô tả/môn, lọc theo loại/môn/tìm kiếm, sắp xếp Mới/Nhiều tim, thích (1 lần/người), DÙNG MÃ (điền sẵn ô nhập rồi chuyển màn), chép mã, gỡ bài (chủ bài/admin). Bộ lọc từ cấm áp dụng cho tiêu đề+mô tả. **Cần deploy `firestore.rules` mới** (thêm `community/{id}` và `likes`); Bí Tịch chỉ chủ nhân mới đăng được, mã phải tồn tại.
-- **Màn Kết Thúc Ải** (`QuizResultScreen.jsx`, `src/lib/resultGrade.js`): hạng S/A/B/C/D, 0-3 sao hiện lần lượt, lời nhận xét, % chính xác + thanh, số đếm tăng dần, pháo hoa khi 3 sao; chuỗi âm sao → âm theo hạng. Tôn trọng giảm chuyển động.
-- **Phông chữ & hiệu ứng**: Be Vietnam Pro cho nội dung (hợp tiếng Việt), Playfair cho tiêu đề; nút nhấn co nhẹ, ô nhập có vòng sáng, focus-visible, popup trượt vào, skeleton, `prefers-reduced-motion`.
-- **Âm thanh**: chuỗi đúng liên tiếp (COMBO ×3, STREAK ×5, POWERUP mỗi ×7), vào ải POWERUP, chuyển màn PAGE, thích/đăng/chép/gỡ ở Cộng đồng. Test mới: `community.test.mjs`, `resultGrade.test.mjs`.
-## V15.0.0-rc.0 — REV9 (2026-11-30) — Tra từ không tốn token + thêm hiệu ứng âm thanh
-- **Tra từ trong video**: lúc phân tích video, AI trả luôn `glossary` (nghĩa, từ loại, hoàn cảnh, ví dụ, phiên âm, trình độ cho tối đa 150 từ trong Văn Bản). Bấm từ là hiện nghĩa NGAY từ từ điển này, không gọi AI nữa (`src/lib/glossary.js`, khớp đúng/bỏ dấu câu/theo cụm). Chỉ khi từ không có trong glossary mới gọi AI như cũ. Glossary được lưu cùng Bí Tịch, nạp lại và mã chia sẻ (video cũ chưa có glossary vẫn dùng bộ nhớ tra từ + AI dự phòng).
-- **Âm thanh**: thêm 16 âm tự sinh (WORD, BLOOM, PAGE, WHOOSH, ANALYZE, COMPLETE, UNDO, DELETE, BELL, GONG, STAR, DRUM, ZAP, SHIMMER, LOCK, UNLOCK); bảng/popup mở ra tự có tiếng WHOOSH; tra từ, tua video, bắt đầu/xong phân tích, xoá/hoàn tác thẻ đều có tiếng riêng. Test: `glossary.test.mjs`.
-## V15.0.0-rc.0 — REV8 (2026-11-30) — Xoá nhóm ải, đăng nhập đa nhà cung cấp, tiếng Anh, đồng bộ thuật ngữ
-- **AI Sư Phụ**: thêm nút xoá từng nhóm ngôn ngữ, xoá toàn bộ thẻ và Hoàn tác (`srs.removeLang/removeAll/undo`). Thẻ đã xoá được ghi bia mộ nên `migrate()` không còn hồi sinh chúng; hiển thị loại từ/ngôn ngữ đúng nhãn, bộ đếm lượt rõ nghĩa.
-- **Màu chế độ Học tập**: thanh tiến độ dùng biến `--sp-a/b/c` theo chế độ + giao diện sáng/tối (`tools/gen-light-theme.py`).
-- **Đăng nhập**: Google, X (Twitter), Yahoo, Microsoft, đăng ký bằng email (có email xác minh), quên mật khẩu; liên kết nhà cung cấp trong Hồ sơ. Cần bật Yahoo/Microsoft/X trong Firebase Console → Authentication → Sign-in method.
-- **Tiếng Anh (VI/EN)**: `src/lib/i18n.js`, `js/lang-dict.js`, nút chuyển ngôn ngữ ở đăng nhập, Hồ sơ, trang giới thiệu, điều khoản. Các màn hình khác (Bang hội, Cửa hàng, Lộ trình thi, Video…) còn tiếng Việt.
-- **Thuật ngữ chế độ Học tập**: mở rộng bảng thay thế trong `js/boot.js`.
-- Viết lại `index.html` (giới thiệu đầy đủ hơn) và `dieu-khoan.html` (song ngữ, 9 mục). Test mới: `srsDelete.test.mjs`, `i18n.test.mjs`.
 ## V15.0.0-rc.0 — REV7 (2026-11-26) — Đăng nhập nhanh hơn trên mạng chặn WebChannel
 - `src/config/firebase.js`: bật `experimentalAutoDetectLongPolling` cho Firestore (không áp dụng với Emulator) để tự chuyển sang long-polling khi kết nối streaming bị chặn/chậm — nguyên nhân thường gặp khiến đăng nhập "mãi mới vào được". Chưa kiểm chứng được trên mạng thật của người dùng.
 - Chân trang `index.html` hiện "Bản dựng REV7" và `app.html` có `<meta name="app-build">` để đối chiếu bản đang chạy. `sw.js` VERSION → shell-2.

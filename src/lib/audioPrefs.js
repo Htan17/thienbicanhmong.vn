@@ -7,7 +7,7 @@
 // uiOn chỉ có tác dụng khi sfxOn bật (tắt hiệu ứng = tắt cả âm giao diện).
 export const PREFS_KEY = 'tkbc_audio_v2';
 export const DEFAULT_PREFS = Object.freeze({ bgmOn: true, sfxOn: true, uiOn: true, bgmVol: 0.25, sfxVol: 0.8 });
-export const UI_KEYS = Object.freeze(new Set(['TAP', 'CLICK', 'TYPE', 'TICK', 'TOGGLE', 'TAB', 'OPEN', 'CLOSE', 'SWOOSH', 'PRESS', 'SELECT', 'SEND', 'POP', 'NOTIFY', 'WARN', 'DENY', 'FLIP', 'COPIED', 'WORD', 'PAGE', 'WHOOSH', 'UNDO', 'DELETE', 'LOCK', 'UNLOCK', 'ZAP', 'DRUM']));
+export const UI_KEYS = Object.freeze(new Set(['TAP', 'CLICK', 'TYPE', 'TICK', 'TOGGLE', 'TAB', 'OPEN', 'CLOSE', 'SWOOSH', 'PRESS', 'SELECT', 'SEND', 'POP', 'NOTIFY', 'WARN', 'DENY', 'FLIP', 'COPIED']));
 const clamp01 = (n, d) => { n = Number(n); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : d; };
 export const normalizePrefs = (o) => { o = o && typeof o === 'object' ? o : {}; const D = DEFAULT_PREFS;
     return { bgmOn: o.bgmOn !== false, sfxOn: o.sfxOn !== false, uiOn: o.uiOn !== false, bgmVol: clamp01(o.bgmVol, D.bgmVol), sfxVol: clamp01(o.sfxVol, D.sfxVol) }; };

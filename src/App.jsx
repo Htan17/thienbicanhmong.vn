@@ -5,7 +5,6 @@ import { RESEARCH_UI_UIDS } from './config/researchUi.js';
 import { ReportModal } from './components/ReportModal.jsx';
 import { ResearchDashboard } from './components/ResearchDashboard.jsx';
 import { SuPhuHub } from './components/SuPhuHub.jsx';
-import { CommunityScreen } from './features/community/CommunityScreen.jsx';
 import { ZoomableImage } from './components/ZoomableImage.jsx';
 import { useAppCore } from './app/useAppCore.js';
 import { useLeaderboard } from './features/leaderboard/useLeaderboard.js';
@@ -36,7 +35,6 @@ import { ChangePasswordModal } from './features/auth/ChangePasswordModal.jsx';
 import { MailScreen } from './features/social/MailScreen.jsx';
 import { AppHeader } from './app/AppHeader.jsx';
 import { LoginScreen } from './features/auth/LoginScreen.jsx';
-import { useLang } from './lib/i18n.js';
 import { DashboardScreen } from './features/dashboard/DashboardScreen.jsx';
 import { ExamPathScreen } from './features/exam-path/ExamPathScreen.jsx';
 import { ExamPathNodeModal } from './features/exam-path/ExamPathNodeModal.jsx';
@@ -57,7 +55,6 @@ import { QuizResultScreen } from './features/quiz/QuizResultScreen.jsx';
 import { LoadingScreen } from './app/LoadingScreen.jsx';
 
 export const ThienKieuApp = () => {
-    useLang(); // đổi ngôn ngữ (VI/EN) -> vẽ lại toàn bộ cây giao diện
     const core = useAppCore();
     const leaderboard = useLeaderboard({ core });
     const audio = useAudio({ core });
@@ -214,8 +211,6 @@ export const ThienKieuApp = () => {
                 {writeCharModal && <WriteCharModal audio={audio} gemini={gemini} videoplayer={videoplayer} />}
 
                 {/* PROFILE */}
-                {appState === 'COMMUNITY' && user && (<CommunityScreen user={user} isAdmin={isAdmin} playSfx={playSfx} onBack={() => changeAppState('DASHBOARD')}
-                    onUseCode={(type, code) => { if (type === 'video') { videonotes.setVideoImportCode(code); changeAppState('VIDEO_LEARN'); } else { library.setImportCode(code); changeAppState('DASHBOARD'); } }} />)}
                 {appState === 'SUPHU' && user && (<SuPhuHub user={user} onBack={() => changeAppState('DASHBOARD')} playSfx={playSfx} />)}
                 {appState === 'PROFILE' && user && (
                     <ProfileScreen core={core} audio={audio} auth={auth} theme={theme} gemini={gemini} nav={nav} profile={profile} />

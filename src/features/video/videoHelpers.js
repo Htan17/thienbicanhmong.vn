@@ -48,4 +48,3 @@ export const buildVideoVocabQuiz = (translations) => {
     for (let i = 0; i < questions.length; i += VOCAB_QUESTIONS_PER_ROUND) rounds.push(questions.slice(i, i + VOCAB_QUESTIONS_PER_ROUND));
     return rounds; // dùng HẾT, không còn giới hạn 2 ải/5 câu như trước
 };
-
