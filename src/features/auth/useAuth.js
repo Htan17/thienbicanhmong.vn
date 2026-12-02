@@ -103,7 +103,6 @@ export function useAuth({ core, audio }) {
             try {
                 const res = await auth.createUserWithEmailAndPassword(fakeEmail, password);
                 await firestore.collection('users').doc(res.user.uid).set(newProfile(cleanName));
-                try { localStorage.setItem('tkbc_named_' + res.user.uid, '1'); } catch (e) {} // đã tự chọn tên lúc đăng ký -> không hiện màn đặt tên
                 alert(T("Tạo tài khoản thành công! Bạn được tặng 500💎 & 100⭐ làm quà tân thủ. Hãy đăng nhập lại để vào ứng dụng.", "Account created! You received 500💎 & 100⭐ as a welcome gift. Please sign in again to enter the app.")); setAuthMode('login'); setPassword('');
             } catch(e) {
                 // TỰ KHÔI PHỤC: nếu tên báo "đã tồn tại" nhưng thật ra là do lần tạo trước bị gãy giữa chừng (có tài khoản Auth

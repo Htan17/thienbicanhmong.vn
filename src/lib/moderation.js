@@ -12,7 +12,7 @@ import { adminModerate } from './serverApi.js';
 import { safeGetItem, safeSetItem } from './storage.js';
 import { sanitizePublicText } from './contentFilter.js';
 
-export const TARGET_TYPES = { user: 'Đạo hữu', guild: 'Tông môn', quiz: 'Bí Tịch (mã chia sẻ)', video: 'Mã video chia sẻ', deck: 'Bộ thẻ từ vựng (mã chia sẻ)' };
+export const TARGET_TYPES = { user: 'Đạo hữu', guild: 'Tông môn', quiz: 'Bí Tịch (mã chia sẻ)', video: 'Mã video chia sẻ' };
 export const REPORT_REASONS = [
     { id: 'abuse', label: 'Thô tục / xúc phạm' },
     { id: 'sexual', label: 'Nhạy cảm / khiêu dâm' },

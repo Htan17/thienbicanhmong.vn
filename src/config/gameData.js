@@ -127,6 +127,6 @@ export const SFX_PACKS = [
 // Phần thưởng cuối mùa theo hạng (chỉ người đủ điều kiện): Top 3 + Top 10 + tham gia
 export const seasonRewardFor = (i) => i === 0 ? { s: 3000, f: 80 } : i === 1 ? { s: 2000, f: 50 } : i === 2 ? { s: 1200, f: 30 } : i < 10 ? { s: 400, f: 10 } : { s: 150, f: 0 };
 export const LB_TITLES = ['👑 Thiên Kiêu', '⚔️ Á Kiêu', '🛡️ Tam Kiêu'];
-export const SCREEN_TITLES = { COMMUNITY: 'Cộng Đồng', NOTIFICATIONS: 'Thông Báo', PERSONALIZE: 'Cá Nhân Hóa', MODERATION: 'Quản Trị', LEADERBOARD: 'Phong Thần Bảng', SHOP: 'Cửa Hàng', PROFILE: 'Hồ Sơ', VIEW_PROFILE: 'Đạo Hữu', VIDEO_LEARN: 'Học Qua Video', GUILD: 'Tông Môn', EXAM_PATH: 'Tu Luyện Chi Lộ', SUPHU: 'Sư Phụ AI', QUIZ_EDIT: 'Chỉnh Bí Tịch', RESULT: 'Kết Quả' };
+export const SCREEN_TITLES = { COMMUNITY: 'Cộng Đồng', MODERATION: 'Quản Trị', LEADERBOARD: 'Phong Thần Bảng', SHOP: 'Cửa Hàng', PROFILE: 'Hồ Sơ', VIEW_PROFILE: 'Đạo Hữu', VIDEO_LEARN: 'Học Qua Video', GUILD: 'Tông Môn', EXAM_PATH: 'Tu Luyện Chi Lộ', SUPHU: 'Sư Phụ AI', QUIZ_EDIT: 'Chỉnh Bí Tịch', RESULT: 'Kết Quả' };
 export const LB_MIN_LESSONS = 3; // phải hoàn thành tối thiểu 3 bài trong mùa mới được lên Phong Thần Bảng & nhận thưởng
 export const isLbRanked = (u) => (u.seasonLessons || 0) >= LB_MIN_LESSONS && (u.seasonScore || 0) > 0;

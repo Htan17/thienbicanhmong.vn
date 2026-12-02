@@ -991,8 +991,6 @@ input:focus, textarea:focus, select:focus { box-shadow: 0 0 0 3px color-mix(in s
 .skeleton { background: linear-gradient(90deg, rgba(255,255,255,.04) 25%, rgba(255,255,255,.12) 50%, rgba(255,255,255,.04) 75%); background-size: 200% 100%; animation: tkSheen 1.4s linear infinite; }
 ::selection { background: color-mix(in srgb, var(--sp-a, #eab308) 40%, transparent); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; } }
-/* REV13 Cá nhân hoá: "Giảm hiệu ứng chuyển động" (cùng quy tắc với prefers-reduced-motion) */
-.tk-reduce-motion *, .tk-reduce-motion *::before, .tk-reduce-motion *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 /* ===== STUDY STATIC KẾT THÚC ===== */
 
 /* ============================================================

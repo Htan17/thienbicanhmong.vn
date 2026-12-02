@@ -5,14 +5,7 @@ import { RESEARCH_UI_UIDS } from './config/researchUi.js';
 import { ReportModal } from './components/ReportModal.jsx';
 import { ResearchDashboard } from './components/ResearchDashboard.jsx';
 import { SuPhuHub } from './components/SuPhuHub.jsx';
-import { WelcomeNameModal } from './features/profile/WelcomeNameModal.jsx';
-import { shouldPromptName } from './lib/nameSetup.js';
-import { auth as fbAuth } from './config/firebase.js';
 import { CommunityScreen } from './features/community/CommunityScreen.jsx';
-import { PersonalizationScreen } from './features/personalization/PersonalizationScreen.jsx';
-import { usePersonalization } from './features/personalization/usePersonalization.js';
-import { NotificationCenter } from './features/notification-center/NotificationCenter.jsx';
-import { useNotifications } from './features/notification-center/useNotifications.js';
 import { ZoomableImage } from './components/ZoomableImage.jsx';
 import { useAppCore } from './app/useAppCore.js';
 import { useLeaderboard } from './features/leaderboard/useLeaderboard.js';
@@ -64,17 +57,13 @@ import { QuizResultScreen } from './features/quiz/QuizResultScreen.jsx';
 import { LoadingScreen } from './app/LoadingScreen.jsx';
 
 export const ThienKieuApp = () => {
-    useLang();
-    const [nameDone, setNameDone] = React.useState(false); // đổi ngôn ngữ (VI/EN) -> vẽ lại toàn bộ cây giao diện
+    useLang(); // đổi ngôn ngữ (VI/EN) -> vẽ lại toàn bộ cây giao diện
     const core = useAppCore();
     const leaderboard = useLeaderboard({ core });
     const audio = useAudio({ core });
     const auth = useAuth({ core, audio });
     const streak = useStreakRestore({ core, audio });
     const theme = useAppearance({ core, audio });
-    const [deckImportCode, setDeckImportCode] = React.useState(''); // mã bộ thẻ từ Cộng đồng -> mở sẵn ô "Nhận bộ từ" ở Sư Phụ
-    const notifs = useNotifications({ core }); // REV13: trung tâm thông báo (đọc users/{uid}/notifications)
-    const personalization = usePersonalization({ core }); // REV13: thiết lập cá nhân hoá đồng bộ theo tài khoản
     const gemini = useGeminiKeys({ core, audio });
     const library = useQuizLibrary({ core, audio, gemini });
     const videoplayer = useVideoPlayer({ core, audio, gemini });
@@ -102,14 +91,6 @@ export const ThienKieuApp = () => {
     const { seasonRewardModal } = leaderboard;
     const { docxPreview, saveDocxImportedQuiz, setDocxPreview, showMathKeyboard } = library;
     const { changeAppState } = nav;
-    // Bấm thông báo đẩy hệ thống -> service worker gửi 'tkbc-open' (app đang mở) hoặc mở app.html?open=notifications (app đã đóng)
-    React.useEffect(() => {
-        if (!core.user) return undefined;
-        try { if (/[?&]open=notifications\b/.test(location.search)) { changeAppState('NOTIFICATIONS'); history.replaceState(null, '', location.pathname + location.hash); } } catch (e) {}
-        const sw = navigator.serviceWorker; if (!sw) return undefined;
-        const onMsg = (ev) => { if (ev.data && ev.data.type === 'tkbc-open') changeAppState('NOTIFICATIONS'); };
-        sw.addEventListener('message', onMsg); return () => sw.removeEventListener('message', onMsg);
-    }, [core.user && core.user.uid]);
     const { activeQuiz, lightboxImg, setLightboxImg } = quiz;
     const { streakRestoreModal } = streak;
     const { videoSaveReward } = videonotes;
@@ -135,8 +116,6 @@ export const ThienKieuApp = () => {
                 <ExamPathRewardModal exampath={exampath} />
             )}
             {showVictoryFx && <ConfettiBurst />}
-            {user && !nameDone && !(() => { try { return localStorage.getItem('tkbc_named_' + user.uid); } catch (e) { return null; } })() && shouldPromptName(user, (() => { try { return Date.parse(fbAuth.currentUser && fbAuth.currentUser.metadata && fbAuth.currentUser.metadata.creationTime) || 0; } catch (e) { return 0; } })()) && (
-                <WelcomeNameModal user={user} allUsers={allUsers} fbUser={fbAuth.currentUser} playSfx={playSfx} onDone={() => setNameDone(true)} />)}
             {/* 🆕 MODAL TỔNG KẾT ĐẠO LỘ HOÀN THÀNH: đứng riêng, ở lại tới khi người dùng tự bấm
                 "TIẾP TỤC" - khắc phục cảm giác "đoạn kết cụt lủn" trước đây (chỉ có 4s pháo hoa). */}
             {examPathFinaleInfo && (
@@ -164,7 +143,7 @@ export const ThienKieuApp = () => {
 
             {/* TOP BAR */}
             {user && appState !== 'LOGIN' && appState !== 'QUIZ' && appState !== 'MAIL' && (
-                <AppHeader core={core} audio={audio} videoplayer={videoplayer} nav={nav} profile={profile} notifUnread={notifs.unread} />
+                <AppHeader core={core} audio={audio} videoplayer={videoplayer} nav={nav} profile={profile} />
             )}
             {audioErrors.BGM && bgmOn && appState !== 'LOGIN' && (
                 <div className="fixed top-14 left-0 right-0 z-40 mx-auto max-w-sm bg-red-950/95 border border-red-600 text-red-200 text-[10px] px-3 py-2 flex items-center justify-between gap-2 shadow-lg">
@@ -235,13 +214,9 @@ export const ThienKieuApp = () => {
                 {writeCharModal && <WriteCharModal audio={audio} gemini={gemini} videoplayer={videoplayer} />}
 
                 {/* PROFILE */}
-                {appState === 'COMMUNITY' && user && (<CommunityScreen user={user} isAdmin={isAdmin} playSfx={playSfx} onBack={() => changeAppState('DASHBOARD')} allUsers={allUsers} onReport={setReportTarget}
-                    onViewProfile={(u) => { core.setViewingUser({ ...u, _from: 'COMMUNITY' }); changeAppState('VIEW_PROFILE'); }}
-                    onUseCode={(type, code) => { if (type === 'deck') { setDeckImportCode(code); changeAppState('SUPHU'); } else if (type === 'video') { videonotes.setVideoImportCode(code); changeAppState('VIDEO_LEARN'); } else { library.setImportCode(code); changeAppState('DASHBOARD'); } }} />)}
-                {appState === 'NOTIFICATIONS' && user && (<NotificationCenter notifs={notifs} playSfx={playSfx} onBack={() => changeAppState('DASHBOARD')}
-                    onOpen={(n) => { const d = (n && n.data) || {}; if (d.route === 'VIEW_PROFILE' && d.actorUid) { const u = allUsers.find(x => x.uid === d.actorUid); if (u) { core.setViewingUser({ ...u, _from: 'NOTIFICATIONS' }); changeAppState('VIEW_PROFILE'); } } else if (d.route === 'COMMUNITY') changeAppState('COMMUNITY'); }} />)}
-                {appState === 'PERSONALIZE' && user && (<PersonalizationScreen user={user} audio={audio} theme={theme} personalization={personalization} playSfx={playSfx} onBack={() => changeAppState('DASHBOARD')} />)}
-                {appState === 'SUPHU' && user && (<SuPhuHub user={user} onBack={() => changeAppState('DASHBOARD')} playSfx={playSfx} importDeckCode={deckImportCode} onDeckCodeUsed={() => setDeckImportCode('')} />)}
+                {appState === 'COMMUNITY' && user && (<CommunityScreen user={user} isAdmin={isAdmin} playSfx={playSfx} onBack={() => changeAppState('DASHBOARD')}
+                    onUseCode={(type, code) => { if (type === 'video') { videonotes.setVideoImportCode(code); changeAppState('VIDEO_LEARN'); } else { library.setImportCode(code); changeAppState('DASHBOARD'); } }} />)}
+                {appState === 'SUPHU' && user && (<SuPhuHub user={user} onBack={() => changeAppState('DASHBOARD')} playSfx={playSfx} />)}
                 {appState === 'PROFILE' && user && (
                     <ProfileScreen core={core} audio={audio} auth={auth} theme={theme} gemini={gemini} nav={nav} profile={profile} />
                 )}

@@ -1,5 +1,5 @@
 // Logic thuần cho thao tác quản trị (kiểm duyệt). Khoá phải khớp src/lib/moderation.js hiddenKey().
-const TYPES = ['user', 'guild', 'quiz', 'video', 'deck'];
+const TYPES = ['user', 'guild', 'quiz', 'video'];
 const hiddenKey = (type, id) => `${type}__${encodeURIComponent(String(id))}`;
 const isAdminToken = (token) => !!token && token.admin === true;
 // Chuẩn hoá + kiểm tra đầu vào adminModerate. Trả { error } hoặc kế hoạch đã sạch.

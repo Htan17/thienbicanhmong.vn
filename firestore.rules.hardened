@@ -151,53 +151,6 @@ service cloud.firestore {
         allow read, write: if isOwner(uid);
       }
 
-      // ---- Người theo dõi: users/{uid}/followers/{followerUid}. Mỗi người chỉ tạo/xoá bản ghi của CHÍNH MÌNH ----
-      match /followers/{fid} {
-        allow get: if signedIn();
-        allow list: if signedIn() && request.query.limit <= 500;
-        allow create: if isOwner(fid) && uid != fid
-          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is number;
-        allow update: if false;
-        allow delete: if isOwner(fid);
-      }
-
-      // ---- Cá nhân hoá REV13: users/{uid}/preferences/{notifications|personal}. Chỉ chính chủ đọc/ghi; kiểm tra khoá + kiểu giá trị ----
-      match /preferences/notifications {
-        allow read: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasOnly(['enabled', 'inApp', 'push', 'mode', 'groups', 'quiet'])
-          && request.resource.data.enabled is bool && request.resource.data.inApp is bool && request.resource.data.push is bool
-          && request.resource.data.mode in ['instant', 'smart', 'digest']
-          && request.resource.data.groups is map && request.resource.data.groups.size() <= 12
-          && request.resource.data.quiet is map && request.resource.data.quiet.size() <= 8;
-        allow delete: if false;
-      }
-      match /preferences/personal {
-        allow read: if isOwner(uid);
-        allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasOnly(['learning', 'ui', 'privacy'])
-          && request.resource.data.learning is map && request.resource.data.ui is map && request.resource.data.privacy is map;
-        allow delete: if false;
-      }
-      // ---- Thông báo trong app REV13: CHỈ Cloud Functions tạo (Admin SDK bỏ qua rules). Chủ tài khoản đọc, đánh dấu đã đọc (chỉ field read), xoá ----
-      // ---- Thiết bị nhận thông báo đẩy REV13: users/{uid}/devices/{deviceId}. Token FCM là bí mật của chủ tài khoản: chỉ chủ đọc/ghi ----
-      match /devices/{did} {
-        allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && did.matches('^[a-z0-9]{16,40}$')
-          && request.resource.data.keys().hasOnly(['token', 'platform', 'ua', 'active', 'createdAt', 'updatedAt'])
-          && request.resource.data.token is string && request.resource.data.token.size() > 20 && request.resource.data.token.size() <= 4096
-          && request.resource.data.platform == 'web' && request.resource.data.active is bool
-          && request.resource.data.ua is string && request.resource.data.ua.size() <= 60;
-      }
-
-      match /notifications/{nid} {
-        allow get: if isOwner(uid);
-        allow list: if isOwner(uid) && request.query.limit <= 100;
-        allow create: if false;
-        allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) && request.resource.data.read is bool;
-        allow delete: if isOwner(uid);
-      }
-
       // ---- Lời mời kết bạn (thay cho mảng requests): doc id = UID người gửi => mỗi người gửi tối đa 1 lời mời,
       //      không thể sửa/xoá lời mời của người khác, không thể ghi đè cả danh sách ----
       match /friendRequests/{fromUid} {
@@ -328,25 +281,6 @@ service cloud.firestore {
       allow delete: if signedIn() && (resource.data.get('owner', '') == request.auth.uid || isAdmin());
     }
 
-    // ===== pushQueue: hàng đợi đẩy thông báo, CHỈ Cloud Functions (Admin SDK) đọc/ghi =====
-    match /pushQueue/{id} { allow read, write: if false; }
-
-    // ===== deckShares/{code} (chia sẻ BỘ THẺ TỪ VỰNG bằng mã 8 ký tự; chỉ nội dung thẻ, không kèm tiến độ học) =====
-    match /deckShares/{code} {
-      allow get: if signedIn() && !isHidden('deck__' + code);
-      allow list: if false;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['n', 'l', 'm', 'd', 'owner', 'createdAt'])
-        && request.resource.data.owner == request.auth.uid
-        && request.resource.data.n is string && request.resource.data.n.size() <= 80
-        && request.resource.data.l is string && request.resource.data.l.size() <= 40
-        && request.resource.data.m in ['WORD', 'MEANING', 'BOTH']
-        && request.resource.data.d is list && request.resource.data.d.size() >= 1 && request.resource.data.d.size() <= 500
-        && request.resource.data.createdAt is number;
-      allow update: if false;
-      allow delete: if signedIn() && (resource.data.owner == request.auth.uid || isAdmin());
-    }
-
     // ===== community/{id} (Cộng đồng: đăng MÃ chia sẻ Bí Tịch/Video, không chứa nội dung bài học) =====
     match /community/{id} {
       allow get: if signedIn();
@@ -354,7 +288,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['type', 'code', 'title', 'desc', 'subject', 'count', 'authorUid', 'authorName', 'likes', 'createdAt'])
         && request.resource.data.authorUid == request.auth.uid
-        && request.resource.data.type in ['quiz', 'video', 'deck']
+        && request.resource.data.type in ['quiz', 'video']
         && id == request.resource.data.type + '__' + request.resource.data.code
         && request.resource.data.code is string && request.resource.data.code.size() >= 8 && request.resource.data.code.size() <= 12
         && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 80
@@ -376,9 +310,7 @@ service cloud.firestore {
 
       match /likes/{uid} {
         allow get: if signedIn() && request.auth.uid == uid;
-        // Tác giả bài đăng (và quản trị viên) xem được danh sách người đã thích
-        allow list: if signedIn() && request.query.limit <= 200
-          && (get(/databases/$(database)/documents/community/$(id)).data.authorUid == request.auth.uid || isAdmin());
+        allow list: if false;
         allow create: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at']);
         allow update, delete: if false;
       }
@@ -429,7 +361,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['targetType', 'targetId', 'targetLabel', 'reason', 'note', 'reporter', 'status', 'createdAt'])
         && request.resource.data.keys().hasAll(['targetType', 'targetId', 'reason', 'reporter', 'status', 'createdAt'])
-        && request.resource.data.targetType in ['user', 'guild', 'quiz', 'video', 'deck']
+        && request.resource.data.targetType in ['user', 'guild', 'quiz', 'video']
         // id báo cáo = <uid>__<targetType>__<id mã hoá> => một người một báo cáo cho mỗi đối tượng
         && rid.matches(request.auth.uid + '__' + request.resource.data.targetType + '__.+')
         && request.resource.data.reporter == request.auth.uid

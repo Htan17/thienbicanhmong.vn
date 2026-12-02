@@ -1,5 +1,3 @@
-import { firestore } from '../config/firebase.js';
-import { deletePost, postId } from '../lib/community.js';
 import { REASON_LABEL, TARGET_TYPES, dismissReports, fetchOpenReports, groupReports, hideTarget, subscribeHidden, unhideTarget } from '../lib/moderation.js';
 
 /** Bảng quản trị: duyệt báo cáo, ẩn / khôi phục nội dung. Chỉ hiện với tài khoản có admins/{uid}. */
@@ -30,8 +28,6 @@ export const ModerationPanel = ({ adminUid, onBack, playSfx }) => {
     };
     const onHide = async (g) => { if (await askConfirm(`ẨN ${TARGET_TYPES[g.type]} "${g.label || g.id}"?\nNội dung sẽ bị che với mọi người dùng.`)) run(g.key, () => hideTarget(adminUid, g, Object.keys(g.reasons).sort((a, b) => g.reasons[b] - g.reasons[a])[0]), 'Đã ẩn nội dung.'); };
     const onDismiss = async (g) => { if (await askConfirm(`Bỏ qua ${g.count} báo cáo về "${g.label || g.id}"?`)) run(g.key, () => dismissReports(adminUid, g)); };
-    // Xoá bài đăng Cộng đồng (id bài = loại__mã). Chỉ gỡ BÀI; mã chia sẻ gốc vẫn dùng được (muốn chặn cả mã -> bấm "Ẩn nội dung").
-    const onDeletePost = async (g) => { if (await askConfirm(`XOÁ bài đăng "${g.label || g.id}" khỏi Cộng đồng?\nMã chia sẻ gốc không bị ảnh hưởng.`)) run(g.key, async () => { await deletePost(firestore, postId(g.type, g.id)); await dismissReports(adminUid, g); }, 'Đã xoá bài đăng và đóng báo cáo.'); };
     const onUnhide = async (key) => { if (await askConfirm('Khôi phục hiển thị nội dung này?')) run(key, () => unhideTarget(key), 'Đã khôi phục.'); };
 
     const hiddenList = Object.entries(hiddenDocs);
@@ -53,9 +49,8 @@ export const ModerationPanel = ({ adminUid, onBack, playSfx }) => {
                             </div>
                             <p className="text-[10px] text-yellow-500 mt-2">{Object.entries(g.reasons).map(([k, n]) => `${REASON_LABEL[k] || k} ×${n}`).join(' · ')}</p>
                             {g.notes.map((n, i) => <p key={i} className="text-[10px] text-zinc-400 italic mt-1 break-words">“{n}”</p>)}
-                            <div className={'grid gap-2 mt-3 ' + ((g.type === 'quiz' || g.type === 'video') ? 'grid-cols-3' : 'grid-cols-2')}>
+                            <div className="grid grid-cols-2 gap-2 mt-3">
                                 <button disabled={!!busyKey} onClick={() => onDismiss(g)} className="bg-zinc-800 text-zinc-300 py-2 text-[10px] font-black uppercase border border-zinc-700 disabled:opacity-50">Bỏ qua</button>
-                                {(g.type === 'quiz' || g.type === 'video') && <button disabled={!!busyKey} onClick={() => onDeletePost(g)} className="bg-orange-700 text-white py-2 text-[10px] font-black uppercase disabled:opacity-50">Xoá bài</button>}
                                 <button disabled={!!busyKey} onClick={() => onHide(g)} className="bg-red-700 text-white py-2 text-[10px] font-black uppercase disabled:opacity-50">Ẩn nội dung</button>
                             </div>
                         </div>
