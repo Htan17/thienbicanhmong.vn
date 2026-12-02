@@ -3,6 +3,9 @@
 // QUY ƯỚC GIAO DỊCH: mọi transaction ĐỌC HẾT trước, GHI sau. Mọi callable ghi có requestId (idempotency) và nhật ký users/{uid}/ledger/{requestId}.
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const NF = require('./lib/notify');
+const PUSH = require('./lib/push');
 const admin = require('firebase-admin');
 const C = require('./lib/catalog');
 const E = require('./lib/economy');
@@ -253,6 +256,26 @@ exports.renameUser = onCall(opts, async (req) => {
     tx.update(uRef, { name, spirit: FV.increment(-1000), fame: FV.increment(-100) });
     tx.set(nRef, { uid }); if (old && old.exists && old.data().uid === uid && old.id !== name) tx.delete(oldRef);
     const result = { name }; logTx(tx, uid, id, 'rename', result, result);
+    return result;
+  });
+});
+
+// ===== Đặt tên lần đầu (MIỄN PHÍ, đúng 1 lần/tài khoản): màn "Chào mừng" sau khi tạo tài khoản (Google/X/Yahoo/Microsoft/Email) =====
+// name rỗng = giữ tên gợi ý, chỉ đánh dấu đã thiết lập. Không trừ Linh Thạch/Danh Vọng.
+exports.setInitialName = onCall(opts, async (req) => {
+  const uid = uidOf(req); const id = reqId(req.data && req.data.requestId); const raw = String((req.data && req.data.name) || '').trim().toLowerCase();
+  if (raw && !/^[a-z0-9]{3,30}$/.test(raw)) throw bad('Đạo hiệu chỉ gồm chữ không dấu/số, 3–30 ký tự');
+  if (raw) { const dup = await db.collection('users').where('name', '==', raw).limit(1).get(); if (!dup.empty && dup.docs[0].id !== uid) throw fail('Đạo hiệu đã tồn tại'); }
+  return idempotent(uid, id, async (tx) => {
+    const uRef = db.doc(`users/${uid}`); const u = await tx.get(uRef); if (!u.exists) throw fail('Chưa có hồ sơ'); const user = u.data();
+    if (user.nameSetup === true) throw fail('Bạn đã đặt tên lần đầu rồi (đổi tiếp sẽ mất phí ở Hồ sơ)');
+    if (!raw) { tx.update(uRef, { nameSetup: true }); const r0 = { name: user.name || '' }; logTx(tx, uid, id, 'setInitialName', r0, r0); return r0; }
+    const nRef = db.doc(`usernames/${raw}`); const n = await tx.get(nRef);
+    if (n.exists && n.data().uid !== uid) throw fail('Đạo hiệu đã tồn tại');
+    const oldRef = user.name ? db.doc(`usernames/${user.name}`) : null; const old = oldRef ? await tx.get(oldRef) : null;
+    tx.update(uRef, { name: raw, nameSetup: true });
+    tx.set(nRef, { uid }); if (old && old.exists && old.data().uid === uid && old.id !== raw) tx.delete(oldRef);
+    const result = { name: raw }; logTx(tx, uid, id, 'setInitialName', result, result);
     return result;
   });
 });
@@ -532,4 +555,72 @@ exports.getResearchStats = onCall({ ...opts, timeoutSeconds: 120 }, async (req) 
       { key: 'lessonCompletionRate', missing: 'Chưa có số bài bắt đầu/hoàn thành' },
     ],
   };
+});
+
+// ===== THÔNG BÁO TRONG ỨNG DỤNG (REV13): chỉ SERVER ghi users/{uid}/notifications. Tôn trọng users/{uid}/preferences/notifications. =====
+// create() thất bại ALREADY_EXISTS = sự kiện đã xử lý (chống trùng) -> bỏ qua, KHÔNG ném lỗi để Firestore không thử lại vô hạn.
+async function pushNotification(ev) {
+  const prefsSnap = await db.doc(`users/${ev.targetUid}/preferences/notifications`).get(); const prefs = prefsSnap.exists ? prefsSnap.data() : null;
+  const plan = NF.planNotification(ev, prefs); if (!plan) return false;
+  try { await db.doc(`users/${ev.targetUid}/notifications/${plan.id}`).create({ ...plan.doc, createdAt: FV.serverTimestamp() }); }
+  catch (e) { if (e && (e.code === 6 || /ALREADY_EXISTS/.test(String(e.message)))) return false; throw e; }
+  // Thông báo trong app đã lưu. Đẩy FCM là bước phụ: lỗi ở đây KHÔNG được làm hỏng/ lặp lại sự kiện gốc.
+  try { await dispatchPush(ev.targetUid, plan, prefs); } catch (e) { console.warn('dispatchPush', e && e.message); }
+  return true;
+}
+
+// ===== ĐẨY FCM (Web Push) — logic quyết định ở lib/push.js. Gửi DỮ LIỆU thuần (service worker tự hiển thị). =====
+const PUSH_MAX_PER_HOUR = 20; // chống bão thông báo tới một người
+async function pushRateOk(uid) {
+  const ref = db.doc(`users/${uid}/serverState/rate_push`);
+  return db.runTransaction(async (tx) => { const s = await tx.get(ref); const r = E.rateLimitPlan(s.exists ? s.data() : null, Date.now(), PUSH_MAX_PER_HOUR, 3600e3); if (!r.ok) return false; tx.set(ref, r.next); return true; });
+}
+async function sendToUser(uid, msgs) {
+  if (!msgs.length) return 0;
+  const snap = await db.collection(`users/${uid}/devices`).limit(10).get();
+  const devs = snap.docs.map(d => ({ id: d.id, token: (d.data() || {}).token, active: (d.data() || {}).active })).filter(x => x.active !== false && typeof x.token === 'string' && x.token.length > 20);
+  if (!devs.length) return 0; let sent = 0;
+  for (const m of msgs) {
+    if (!(await pushRateOk(uid))) break;
+    const res = await admin.messaging().sendEachForMulticast({ tokens: devs.map(d => d.token),
+      data: { title: String(m.title || '').slice(0, 120), body: String(m.body || '').slice(0, 240), route: String(m.route || 'NOTIFICATIONS'), tag: String(m.tag || '').slice(0, 80) },
+      webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
+    await Promise.all(res.responses.map((r, i) => (!r.success && PUSH.isDeadToken(r.error && r.error.code)) ? db.doc(`users/${uid}/devices/${devs[i].id}`).delete().catch(() => {}) : null)); // token hết hạn -> gỡ thiết bị
+    sent += res.successCount;
+  }
+  return sent;
+}
+async function dispatchPush(uid, plan, prefs) {
+  const d = PUSH.schedulePush(prefs, plan.doc.group, Date.now()); if (d.action === 'drop') return;
+  const item = { uid, notifId: plan.id, type: plan.doc.type, group: plan.doc.group, title: plan.doc.title, body: plan.doc.body, route: 'NOTIFICATIONS' };
+  if (d.action === 'now') { await sendToUser(uid, PUSH.mergeItems([item])); return; }
+  await db.doc(`pushQueue/${uid}__${plan.id}`).set({ ...item, deliverAt: d.deliverAt, createdAt: Date.now() }); // hàng đợi: chỉ Admin SDK đọc/ghi (rules chặn client)
+}
+// Mỗi 5 phút: gửi các thông báo đã tới hạn (hết thời gian gom nhóm / tới khung giờ nhận), gom theo người nhận + nhóm.
+exports.flushPushQueue = onSchedule({ region: REGION, schedule: 'every 5 minutes', timeZone: 'Asia/Ho_Chi_Minh' }, async () => {
+  const now = Date.now(); const snap = await db.collection('pushQueue').where('deliverAt', '<=', now).limit(300).get(); if (snap.empty) return;
+  const byUid = {}; snap.docs.forEach(d => { const u = (d.data() || {}).uid; if (u) (byUid[u] = byUid[u] || []).push(d); else d.ref.delete().catch(() => {}); });
+  for (const [uid, docs] of Object.entries(byUid)) {
+    try {
+      const ps = await db.doc(`users/${uid}/preferences/notifications`).get(); const prefs = ps.exists ? ps.data() : null; const ready = {}; const batch = db.batch();
+      for (const d of docs) { const it = d.data();
+        if (now - (it.createdAt || 0) > PUSH.DEFER_MAX_MS) { batch.delete(d.ref); continue; }
+        const dec = PUSH.flushDecision(prefs, it.group, now);
+        if (dec.action === 'drop') batch.delete(d.ref); else if (dec.action === 'later') batch.update(d.ref, { deliverAt: dec.deliverAt });
+        else { (ready[it.group] = ready[it.group] || []).push(it); batch.delete(d.ref); } }
+      for (const items of Object.values(ready)) await sendToUser(uid, PUSH.mergeItems(items));
+      await batch.commit();
+    } catch (e) { console.warn('flushPushQueue', uid, e && e.message); }
+  }
+});
+exports.notifyOnLike = onDocumentCreated({ region: REGION, document: 'community/{postId}/likes/{uid}' }, async (event) => {
+  const { postId, uid } = event.params;
+  const [post, actor] = await Promise.all([db.doc(`community/${postId}`).get(), db.doc(`users/${uid}`).get()]);
+  if (!post.exists) return;
+  const p = post.data() || {};
+  await pushNotification({ type: 'like', targetUid: p.authorUid, actorUid: uid, actorName: actor.exists ? (actor.data() || {}).name : '', postId, postTitle: p.title });
+});
+exports.notifyOnFollow = onDocumentCreated({ region: REGION, document: 'users/{uid}/followers/{fid}' }, async (event) => {
+  const { uid, fid } = event.params; const actor = await db.doc(`users/${fid}`).get();
+  await pushNotification({ type: 'follow', targetUid: uid, actorUid: fid, actorName: actor.exists ? (actor.data() || {}).name : '' });
 });

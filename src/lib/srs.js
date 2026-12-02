@@ -99,6 +99,7 @@ export const SRS = (() => {
         modeStats() { const r = { MEANING: { o: 0, t: 0 }, WORD: { o: 0, t: 0 }, SENTENCE: { o: 0, t: 0 }, LISTEN: { o: 0, t: 0 }, COPY: { o: 0, t: 0 } }, now = Date.now();
             for (let i = 0; i < 30; i++) { const l = S.log[dk(now - i * D)]; if (l && l.modes) Object.keys(r).forEach(k => { const m = l.modes[k]; if (m) { r[k].o += m.o || 0; r[k].t += m.t || 0; } }); } return r; },
         cards() { return vis(); },
+        allCards() { return S ? Object.values(S.cards) : []; }, // KHÔNG lọc theo ngôn ngữ (dùng cho Truy xuất dữ liệu)
         // Tiến độ ghi nhớ theo từng ngôn ngữ (không bị ảnh hưởng bộ lọc ngôn ngữ): pct = trung bình cấp ghi nhớ / 7.
         langProgress() { const m = {}; Object.values(S.cards).forEach(c => { const k = langOf(c), g = m[k] || (m[k] = { k, n: 0, mastered: 0, lv: 0, started: 0 }); g.n++; g.lv += Math.min(7, c.reviewLevel || 0); if (c.reps > 0) g.started++; if (c.state === 'Mastered') g.mastered++; });
             return Object.values(m).map(g => ({ ...g, pct: g.n ? Math.round(g.lv / (g.n * 7) * 100) : 0 })).sort((a, b) => b.n - a.n); },

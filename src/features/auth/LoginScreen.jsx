@@ -32,6 +32,7 @@ export function LoginScreen({ auth, theme }) {
             <p className="text-[10px] text-zinc-400 leading-relaxed mb-4 pb-3 border-b border-zinc-800">
                 {T('Bằng việc đăng nhập hoặc tạo tài khoản, bạn đồng ý với ', 'By signing in or creating an account, you agree to the ')}{termsLink}{T('. Đây là dự án phi thương mại, bổ trợ tự học.', '. This is a non-commercial self-study companion project.')}
             </p>
+            <img src="icons/logo-320.webp" width="112" height="112" alt="Thiên Kiêu Bí Cảnh" className="mx-auto mb-3 rounded-[26px] shadow-[0_0_28px_rgba(234,179,8,0.35)]" />
             <h1 className="text-4xl font-black text-yellow-500 font-playfair italic mb-2 drop-shadow-[0_0_8px_rgba(255,223,0,0.5)]">THIÊN KIÊU</h1>
             <p className="text-[10px] text-zinc-400 uppercase font-black tracking-widest mb-5">{isReg ? T('Tạo tài khoản', 'Create account') : T('Đăng nhập', 'Sign in')}</p>
 

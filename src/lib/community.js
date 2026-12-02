@@ -2,10 +2,10 @@
 // Bài đăng KHÔNG chứa nội dung bài học, chỉ trỏ tới mã đã có ở quizShares / videoShares (người dùng nạp mã như bình thường).
 // Doc id = `${type}__${CODE}` -> mỗi mã chỉ đăng được 1 lần. Lượt thích: community/{id}/likes/{uid} + tăng `likes` (xem firestore.rules).
 import { makeShortCode } from './shareCode.js';
-export const COMMUNITY_TYPES = Object.freeze(['quiz', 'video']);
+export const COMMUNITY_TYPES = Object.freeze(['quiz', 'video', 'deck']);
 export const COMMUNITY_SUBJECTS = Object.freeze(['Ngoại ngữ', 'Toán', 'Vật lý', 'Hóa học', 'Sinh học', 'Lịch sử', 'Địa lý', 'Ngữ văn', 'Tin học', 'Luyện thi', 'Khác']);
 export const normCode = (s) => String(s || '').trim().toUpperCase().replace(/[\s-]/g, '');
-export const isCodeShape = (type, code) => type === 'quiz' ? /^[A-Z2-9]{8}$/.test(code) : /^([A-Z2-9]{8}|\d{12})$/.test(code);
+export const isCodeShape = (type, code) => type === 'video' ? /^([A-Z2-9]{8}|\d{12})$/.test(code) : /^[A-Z2-9]{8}$/.test(code);
 export const postId = (type, code) => type + '__' + normCode(code);
 const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -13,7 +13,7 @@ const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().sl
 export function validatePost(input, isBlocked) {
     const type = input && input.type, code = normCode(input && input.code);
     if (!COMMUNITY_TYPES.includes(type)) return { ok: false, error: 'Loại bài đăng không hợp lệ.' };
-    if (!isCodeShape(type, code)) return { ok: false, error: type === 'quiz' ? 'Mã Bí Tịch gồm 8 ký tự chữ và số.' : 'Mã video gồm 8 ký tự (hoặc 12 chữ số với mã cũ).' };
+    if (!isCodeShape(type, code)) return { ok: false, error: type === 'video' ? 'Mã video gồm 8 ký tự (hoặc 12 chữ số với mã cũ).' : type === 'deck' ? 'Mã bộ từ gồm 8 ký tự chữ và số.' : 'Mã Bí Tịch gồm 8 ký tự chữ và số.' };
     const title = clip(input.title, 80), desc = clip(input.desc, 200);
     if (title.length < 3) return { ok: false, error: 'Tiêu đề cần ít nhất 3 ký tự.' };
     const subject = COMMUNITY_SUBJECTS.includes(input.subject) ? input.subject : 'Khác';
@@ -34,6 +34,13 @@ export const filterPosts = (list, { type, subject, q, hidden } = {}) => {
 export async function loadTitleForCode(fs, type, rawCode, uid) {
     const code = normCode(rawCode);
     if (!isCodeShape(type, code)) { const e = new Error('Mã không đúng định dạng.'); e.code = 'bad-code'; throw e; }
+    if (type === 'deck') {
+        const dd = await fs.collection('deckShares').doc(code).get();
+        if (!dd.exists) { const e = new Error('Không tìm thấy mã ' + code + '.'); e.code = 'not-found'; throw e; }
+        const w = dd.data() || {};
+        if (w.owner && uid && w.owner !== uid) { const e = new Error('Chỉ chủ nhân của bộ từ mới được đăng mã này.'); e.code = 'not-owner'; throw e; }
+        return { code, title: String(w.n || ''), count: Array.isArray(w.d) ? w.d.length : 0 };
+    }
     const d = await fs.collection(type === 'quiz' ? 'quizShares' : 'videoShares').doc(code).get();
     if (!d.exists) { const e = new Error('Không tìm thấy mã ' + code + '.'); e.code = 'not-found'; throw e; }
     const v = d.data() || {};
@@ -59,4 +66,9 @@ export async function likePost(fs, uid, id) {
 }
 export async function hasLiked(fs, uid, id) { return (await fs.collection('community').doc(id).collection('likes').doc(uid).get()).exists; }
 export async function deletePost(fs, id) { await fs.collection('community').doc(id).delete(); }
+// Danh sách người đã thích (chỉ tác giả / quản trị viên đọc được - xem firestore.rules). Trả [{ uid, at }], mới nhất trước.
+export async function fetchLikers(fs, id, max = 100) {
+    const snap = await fs.collection('community').doc(id).collection('likes').orderBy('at', 'desc').limit(max).get();
+    return snap.docs.map(d => ({ uid: d.id, at: (d.data() || {}).at || 0 }));
+}
 export { makeShortCode };

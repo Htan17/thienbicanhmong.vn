@@ -1,0 +1,58 @@
+import { firestore } from '../../config/firebase.js';
+import { enablePush, disablePush, refreshPush } from '../notifications/fcmService.js';
+import { DEFAULT_NOTIF, DEFAULT_PERSONAL, deviceTz, normalizeNotif, normalizePersonal } from './prefsModel.js';
+
+const { useState, useEffect, useRef, useCallback } = React;
+const CACHE = 'tkbc_personal_v1';
+const readCache = () => { try { const o = JSON.parse(localStorage.getItem(CACHE) || '{}'); return { notif: normalizeNotif(o.notif), personal: normalizePersonal(o.personal) }; } catch (e) { return { notif: normalizeNotif(null), personal: normalizePersonal(null) }; } };
+const prefDoc = (uid, id) => firestore.collection('users').doc(uid).collection('preferences').doc(id);
+
+/** Thiết lập cá nhân hoá đồng bộ theo tài khoản (Firestore onSnapshot) + bản nhớ đệm trên máy để mở app là có ngay. */
+export function usePersonalization({ core }) {
+    const { user } = core; const uid = user && user.uid;
+    const [state, setState] = useState(readCache);
+    const [syncError, setSyncError] = useState('');
+    const stateRef = useRef(state); stateRef.current = state;
+    const timers = useRef({});
+
+    useEffect(() => { try { localStorage.setItem(CACHE, JSON.stringify(state)); } catch (e) {} }, [state]);
+    // Hiệu ứng chuyển động: class trên <html> (CSS .tk-reduce-motion trong styles.css)
+    useEffect(() => { try { document.documentElement.classList.toggle('tk-reduce-motion', !!state.personal.ui.reduceMotion); } catch (e) {} }, [state.personal.ui.reduceMotion]);
+
+    // Đồng bộ từ máy chủ (thay đổi từ thiết bị khác tới đây). Bỏ qua bản "echo" của chính mình (hasPendingWrites).
+    useEffect(() => {
+        if (!uid) return undefined; setSyncError('');
+        const sub = (id, key, norm) => prefDoc(uid, id).onSnapshot(
+            (snap) => { if (snap.metadata.hasPendingWrites || !snap.exists) return; setState((s) => ({ ...s, [key]: norm(snap.data()) })); },
+            (e) => setSyncError(e && e.code === 'permission-denied' ? 'rules' : 'error'));
+        const u1 = sub('notifications', 'notif', normalizeNotif), u2 = sub('personal', 'personal', normalizePersonal);
+        return () => { u1(); u2(); };
+    }, [uid]);
+
+    const save = useCallback((id, key, norm) => {
+        if (!uid) return; clearTimeout(timers.current[id]);
+        timers.current[id] = setTimeout(async () => {
+            let data = norm(stateRef.current[key]);
+            if (id === 'notifications' && !data.quiet.tz) data = { ...data, quiet: { ...data.quiet, tz: deviceTz() } }; // máy chủ cần múi giờ rõ ràng
+            try { await prefDoc(uid, id).set(data); setSyncError(''); } catch (e) { setSyncError(e && e.code === 'permission-denied' ? 'rules' : 'error'); }
+        }, 500);
+    }, [uid]);
+    useEffect(() => () => { Object.values(timers.current).forEach(clearTimeout); }, []);
+
+    /** patch: object gộp nông theo từng nhánh, ví dụ patchNotif({ quiet: { dnd: true } }) */
+    const merge = (cur, patch) => { const out = { ...cur }; for (const k of Object.keys(patch)) out[k] = patch[k] && typeof patch[k] === 'object' && !Array.isArray(patch[k]) ? { ...(cur[k] || {}), ...patch[k] } : patch[k]; return out; };
+    const patchNotif = (patch) => { setState((s) => { const next = { ...s, notif: normalizeNotif(merge(s.notif, patch)) }; stateRef.current = next; return next; }); save('notifications', 'notif', normalizeNotif); };
+    const patchPersonal = (patch) => { setState((s) => { const next = { ...s, personal: normalizePersonal(merge(s.personal, patch)) }; stateRef.current = next; return next; }); save('personal', 'personal', normalizePersonal); };
+    const resetNotif = () => { setState((s) => { const next = { ...s, notif: normalizeNotif(DEFAULT_NOTIF) }; stateRef.current = next; return next; }); save('notifications', 'notif', normalizeNotif); };
+
+    // Bật/tắt THÔNG BÁO ĐẨY cho thiết bị này (gọi từ thao tác bấm). Bật: xin quyền -> lấy token FCM -> lưu users/{uid}/devices. Tắt: thu hồi token.
+    const setPush = async (on) => {
+        if (!uid) return { ok: false, reason: 'error' };
+        if (!on) { await disablePush(uid); patchNotif({ push: false }); return { ok: true }; }
+        const r = await enablePush(uid); if (r.ok) patchNotif({ push: true }); return r;
+    };
+    // Mở app / đăng nhập lại: người dùng đã bật push + đã cấp quyền -> làm mới token (không xin quyền)
+    const refreshed = useRef('');
+    useEffect(() => { if (uid && state.notif.push && refreshed.current !== uid) { refreshed.current = uid; refreshPush(uid); } }, [uid, state.notif.push]);
+    return { setPush, notif: state.notif, personal: state.personal, patchNotif, patchPersonal, resetNotif, syncError, defaults: { notif: DEFAULT_NOTIF, personal: DEFAULT_PERSONAL } };
+}

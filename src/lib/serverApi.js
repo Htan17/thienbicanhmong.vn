@@ -12,6 +12,7 @@ export const redeemGiftCode = (code) => call('redeemGiftCode', { code });
 export const purchaseItem = (itemId, requestId = newRequestId()) => call('purchaseItem', { itemId, requestId });
 export const buyRank = (rankId, requestId = newRequestId()) => call('buyRank', { rankId, requestId });
 export const activateBuff = (itemId, requestId = newRequestId()) => call('activateBuff', { itemId, requestId });
+export const setInitialName = (name = '', requestId = newRequestId()) => call('setInitialName', { name, requestId });
 export const renameUser = (name, requestId = newRequestId()) => call('renameUser', { name, requestId });
 export const createGuild = (name, requestId = newRequestId()) => call('createGuild', { name, requestId });
 export const joinGuild = (guild, inviteId = null, requestId = newRequestId()) => call('joinGuild', { guild, inviteId, requestId });
