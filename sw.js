@@ -3,9 +3,9 @@
  *  - CDN (React, Firebase SDK, Tailwind, font...): dùng bản đã lưu ngay, cập nhật ngầm.
  *  - KHÔNG đụng tới Firestore/Auth/YouTube/API: các yêu cầu đó đi thẳng ra mạng.
  * Muốn buộc mọi máy tải lại bản mới: đổi số VERSION. */
-const VERSION = 'tkbc-v16-shell-5';
+const VERSION = 'tkbc-v16-shell-10';
 const CACHE = VERSION;
-const PRECACHE = ['./', 'index.html', 'app.html', 'css/styles.css', 'js/lang-dict.js', 'js/boot.js', 'js/guard.js'];
+const PRECACHE = ['./', 'index.html', 'app.html', 'css/styles.css', 'js/lang-dict.js', 'js/boot.js', 'js/guard.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/logo-320.webp'];
 const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'cdn.tailwindcss.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com'];
 const NETWORK_TIMEOUT_MS = 5000;
 
@@ -58,4 +58,26 @@ self.addEventListener('fetch', (e) => {
     if (url.hostname === 'www.gstatic.com' && !url.pathname.startsWith('/firebasejs/')) return;
     e.respondWith(staleWhileRevalidate(req));
   }
+});
+
+/* ===== REV13: Web Push (FCM) =====
+ * Dùng CHÍNH service worker này (không có SW thứ hai). Server gửi tin DỮ LIỆU thuần {title, body, route, tag}; ở đây tự hiển thị.
+ * Nếu cửa sổ app đang mở và đang nhìn thấy thì KHÔNG bật thông báo hệ thống (trung tâm thông báo trong app đã cập nhật theo thời gian thực). */
+self.addEventListener('push', (e) => {
+  let p = {}; try { p = e.data ? e.data.json() : {}; } catch (x) { try { p = { data: { body: e.data.text() } }; } catch (y) {} }
+  const d = (p && (p.data || p.notification)) || p || {};
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (wins.some((w) => w.visibilityState === 'visible')) return;
+    await self.registration.showNotification(String(d.title || 'Thiên Kiêu Bí Cảnh').slice(0, 120), {
+      body: String(d.body || '').slice(0, 240), icon: 'icons/icon-192.png', badge: 'icons/favicon-64.png', tag: d.tag ? String(d.tag).slice(0, 80) : undefined, data: { route: d.route || 'NOTIFICATIONS' } });
+  })());
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { if ('focus' in w) { await w.focus(); w.postMessage({ type: 'tkbc-open', route: 'NOTIFICATIONS' }); return; } }
+    if (self.clients.openWindow) await self.clients.openWindow('app.html?open=notifications');
+  })());
 });

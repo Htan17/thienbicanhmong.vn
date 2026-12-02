@@ -4,6 +4,7 @@ import { auth as fbAuth } from '../../config/firebase.js'; // KHÔNG đặt tên
 import { compressImageFile } from '../../lib/helpers.js';
 import { isProviderLinked, realEmailOf, SOCIAL } from '../auth/authHelpers.js';
 import { T, setLang, useLang } from '../../lib/i18n.js';
+import { ProfileStats } from './ProfileStats.jsx';
 
 export function ProfileScreen({ core, audio, auth, theme, gemini, nav, profile }) {
     const { isAdmin, user } = core;
@@ -36,6 +37,7 @@ export function ProfileScreen({ core, audio, auth, theme, gemini, nav, profile }
                             <span className="text-[10px] text-zinc-400 font-black uppercase">ID: <span className="text-cyan-400 text-xs">{user.gameId || user.uid}</span></span>
                             <button onClick={()=>{navigator.clipboard.writeText(user.gameId || user.uid); alert("Đã chép ID!");}} className="bg-zinc-800 px-3 py-2 text-[9px] text-white font-black">COPY</button>
                         </div>
+                        <ProfileStats uid={user.uid} />
                         <div className="mt-6 text-left space-y-3 bg-black/40 p-4 border border-zinc-800">
                             <p className="text-[10px] text-yellow-500 font-black uppercase tracking-widest">Đạo Hiệu Mới</p>
                             <input className="w-full bg-zinc-900 border border-zinc-700 p-3 text-sm text-white mb-1 outline-none" placeholder="Nhập Đạo Hiệu..." value={newName} onChange={e=>setNewName(e.target.value)} />
@@ -114,6 +116,7 @@ export function ProfileScreen({ core, audio, auth, theme, gemini, nav, profile }
                             <textarea className="w-full bg-black border border-zinc-800 p-3 text-xs italic text-zinc-300 outline-none" rows="3" value={profileBio} onChange={e=>setProfileBio(e.target.value)} maxLength="100" placeholder="Viết di ngôn..."/>
                         </div>
                         <button onClick={saveProfileAction} className="w-full bg-gradient-to-r from-yellow-700 via-yellow-500 to-yellow-700 text-black py-4 mt-6 text-[11px] font-black uppercase hover:scale-[1.02] shadow-lg">LƯU LẠI ẤN KÝ</button>
+                        <button onClick={() => changeAppState('PERSONALIZE')} className="w-full mt-4 text-[11px] text-emerald-300 font-black uppercase py-3 border border-emerald-700/60 hover:bg-emerald-900/20">🎛️ {T('Cá nhân hóa', 'Personalize')}</button>
                         {isAdmin && <button onClick={() => changeAppState('MODERATION')} className="w-full mt-4 text-[10px] text-yellow-400 font-bold uppercase py-2 border border-yellow-700/60">🛡️ BẢNG QUẢN TRỊ</button>}
                         {(isAdmin || (user && RESEARCH_UI_UIDS.includes(user.uid))) && <button onClick={() => changeAppState('RESEARCH_DASHBOARD')} className="w-full mt-2 text-[10px] text-yellow-400 font-bold uppercase py-2 border border-yellow-700/60">📊 Thống kê nghiên cứu</button>}
                     <button onClick={handleLogout} className="w-full mt-4 text-[10px] text-red-500 font-bold uppercase py-2 border border-red-900/50">ĐĂNG XUẤT</button>

@@ -17,7 +17,7 @@ const SoundRow = ({ icon, title, desc, on, onToggle, vol, onVol, disabled, extra
     </div>
 );
 
-export function AppHeader({ core, audio, videoplayer, nav, profile }) {
+export function AppHeader({ core, audio, videoplayer, nav, profile, notifUnread = 0 }) {
     const { appState, latestUser, setShowMenuPanel, showMenuPanel, user } = core;
     const { audioErrors, bgmCurrentTime, bgmDuration, bgmNext, bgmOn, bgmPlaylist, bgmPrev, bgmShuffle, bgmTrackIndex, bgmVol, handleBgmUpload, handleSfxUpload, isMuted, playBgmTrackAt, playSfx, reloadAllSfx, seekBgm, setBgmVol, setSfxVol, setShowMusicPanel, sfxOn, sfxVol, showMusicPanel, toggleBgm, toggleBgmShuffle, toggleMute, toggleSfx, toggleUi, uiOn } = audio;
     const { setVideoResult } = videoplayer;
@@ -52,6 +52,10 @@ export function AppHeader({ core, audio, videoplayer, nav, profile }) {
                             <button onClick={()=>{ playSfx('CLICK'); changeAppState('MAIL'); }} className="ui-icon-btn text-lg" aria-label="Thư">✉️</button>
                             {user.requests && user.requests.length > 0 && <span className="absolute -top-1 -right-2 bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full animate-pulse shadow-[0_0_5px_red]">{user.requests.length}</span>}
                         </div>
+                        <div className="relative">
+                            <button onClick={()=>{ playSfx('CLICK'); changeAppState('NOTIFICATIONS'); }} className="ui-icon-btn text-lg" aria-label="Thông báo">🔔</button>
+                            {notifUnread > 0 && <span className="absolute -top-1 -right-2 bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full shadow-[0_0_5px_red]">{notifUnread > 99 ? '99+' : notifUnread}</span>}
+                        </div>
                         {/* Gom các nút ít dùng (Tông Môn, Cửa Hàng, Âm thanh) vào 1 nút ☰ để không tràn hàng trên màn hình nhỏ. */}
                         <div className="relative">
                             <button onClick={()=>{ playSfx('CLICK'); setShowMenuPanel(v=>!v); }} className="ui-icon-btn text-lg" aria-label="Menu" aria-expanded={!!showMenuPanel}>☰</button>
@@ -62,6 +66,7 @@ export function AppHeader({ core, audio, videoplayer, nav, profile }) {
 
                     {showMenuPanel && (
                         <div className="safe-top absolute top-16 right-2 z-[70] w-52 bg-zinc-950 border-2 border-yellow-700 shadow-[0_0_20px_rgba(184,134,11,0.3)] p-2 space-y-1 animate-fadeIn">
+                            <button onClick={()=>{ setShowMenuPanel(false); changeAppState('PERSONALIZE'); }} className="w-full flex items-center gap-2 text-left text-zinc-200 hover:bg-zinc-800 px-3 py-2.5 min-h-[44px] text-[11px] font-black uppercase"><span className="text-lg">🎛️</span> Cá nhân hóa</button>
                             <button onClick={()=>{ setShowMenuPanel(false); changeAppState('GUILD'); }} className="w-full flex items-center gap-2 text-left text-zinc-200 hover:bg-zinc-800 px-3 py-2.5 min-h-[44px] text-[11px] font-black uppercase"><span className="text-lg">🏯</span> Tông Môn</button>
                             <button onClick={()=>{ setShowMenuPanel(false); changeAppState('EXAM_PATH'); }} className="w-full flex items-center gap-2 text-left text-zinc-200 hover:bg-zinc-800 px-3 py-2.5 min-h-[44px] text-[11px] font-black uppercase"><span className="text-lg">🗺️</span> Tu Luyện Chi Lộ</button>
                             <button onClick={()=>{ setShowMenuPanel(false); changeAppState('SHOP'); }} className="w-full flex items-center gap-2 text-left text-zinc-200 hover:bg-zinc-800 px-3 py-2.5 min-h-[44px] text-[11px] font-black uppercase"><span className="text-lg">🛍️</span> Cửa Hàng</button>

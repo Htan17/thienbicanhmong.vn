@@ -1,18 +1,29 @@
 import { firestore } from '../../config/firebase.js';
 import { isContentBlocked } from '../../lib/contentFilter.js';
 import { T, useLang } from '../../lib/i18n.js';
-import { COMMUNITY_SUBJECTS, COMMUNITY_TYPES, deletePost, fetchPosts, filterPosts, hasLiked, likePost, loadTitleForCode, publishPost, relTime, sortPosts, validatePost } from '../../lib/community.js';
+import { subscribeHidden } from '../../lib/moderation.js';
+import { COMMUNITY_SUBJECTS, COMMUNITY_TYPES, deletePost, fetchLikers, fetchPosts, filterPosts, hasLiked, likePost, loadTitleForCode, publishPost, relTime, sortPosts, validatePost } from '../../lib/community.js';
 
 const { useState, useEffect, useMemo, useRef } = React;
-const TYPE_META = { quiz: { icon: '📜', vi: 'Bí Tịch trắc nghiệm', en: 'Quiz', cls: 'border-yellow-600 text-yellow-300 bg-yellow-900/20' }, video: { icon: '📹', vi: 'Bài học video', en: 'Video lesson', cls: 'border-cyan-600 text-cyan-300 bg-cyan-900/20' } };
+const TYPE_META = { deck: { icon: '🗂️', vi: 'Bộ thẻ từ vựng', en: 'Vocab deck', cls: 'border-emerald-600 text-emerald-300 bg-emerald-900/20' }, quiz: { icon: '📜', vi: 'Bí Tịch trắc nghiệm', en: 'Quiz', cls: 'border-yellow-600 text-yellow-300 bg-yellow-900/20' }, video: { icon: '📹', vi: 'Bài học video', en: 'Video lesson', cls: 'border-cyan-600 text-cyan-300 bg-cyan-900/20' } };
 
-export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode }) {
+export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode, allUsers, onReport, onViewProfile }) {
     useLang();
     const sfx = (k) => { try { playSfx && playSfx(k); } catch (e) {} };
     const [tab, setTab] = useState('BROWSE');
     const [posts, setPosts] = useState(null); const [err, setErr] = useState('');
     const [typeF, setTypeF] = useState('all'), [subjF, setSubjF] = useState('all'), [q, setQ] = useState(''), [sort, setSort] = useState('new');
     const [liked, setLiked] = useState({}); const [busy, setBusy] = useState('');
+    const [hiddenDocs, setHiddenDocs] = useState({}); // bài bị quản trị viên ẩn (hiddenContent/{type__code}) -> không hiển thị
+    const [likers, setLikers] = useState(null); // { post, list: [{uid, at}] | null, err }
+    useEffect(() => subscribeHidden((_, docs) => setHiddenDocs(docs || {})), []);
+    const userOf = (uid) => (allUsers || []).find(u => u.uid === uid);
+    const openProfile = (uid) => { const u = userOf(uid); if (!u) return say(T('Không tìm thấy hồ sơ người này.', 'Profile not found.')); sfx('OPEN'); onViewProfile && onViewProfile(u); };
+    const showLikers = async (p) => {
+        sfx('OPEN'); setLikers({ post: p, list: null, err: '' });
+        try { const list = await fetchLikers(firestore, p.id, 100); setLikers({ post: p, list, err: '' }); }
+        catch (e) { setLikers({ post: p, list: [], err: T('Không tải được danh sách (cần cập nhật Firestore Rules).', 'Could not load the list (Firestore Rules need updating).') }); }
+    };
     const [toast, setToast] = useState(''); const toastT = useRef(0);
     const [f, setF] = useState({ type: 'quiz', code: '', title: '', desc: '', subject: 'Khác', count: 0 }); const [checked, setChecked] = useState(false); const [posting, setPosting] = useState(false);
     const say = (m) => { setToast(m); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(''), 3500); };
@@ -24,7 +35,7 @@ export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode }) {
         } catch (e) { setPosts([]); setErr(T('Không tải được Cộng đồng: ', 'Could not load Community: ') + String((e && e.message) || '').slice(0, 100)); sfx('ERROR'); }
     };
     useEffect(() => { load(); }, []);
-    const shown = useMemo(() => sortPosts(filterPosts(posts || [], { type: typeF, subject: subjF, q }), sort), [posts, typeF, subjF, q, sort]);
+    const shown = useMemo(() => sortPosts(filterPosts(posts || [], { type: typeF, subject: subjF, q, hidden: hiddenDocs }), sort), [posts, typeF, subjF, q, sort, hiddenDocs]);
     const like = async (p) => {
         if (liked[p.id] || busy) return; setBusy(p.id);
         try { await likePost(firestore, user.uid, p.id); setLiked(m => ({ ...m, [p.id]: true })); setPosts(l => l.map(x => x.id === p.id ? { ...x, likes: (x.likes || 0) + 1 } : x)); sfx('STAR'); }
@@ -68,15 +79,17 @@ export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode }) {
                 <div className="flex items-start justify-between gap-2"><div className="min-w-0"><span className={'inline-block text-[9px] font-black border px-2 py-0.5 mb-1 ' + m.cls}>{m.icon} {T(m.vi, m.en)}</span><h3 className="text-sm font-black text-white break-words">{p.title}</h3></div>
                     <button onClick={() => like(p)} disabled={!!liked[p.id] || busy === p.id} aria-label={T('Thích', 'Like')} className={'shrink-0 min-w-[52px] min-h-[44px] text-xs font-black border ' + (liked[p.id] ? 'border-pink-500 text-pink-300 bg-pink-900/20' : 'border-zinc-700 text-zinc-400 hover:text-pink-300')}>{liked[p.id] ? '❤' : '♡'} {p.likes || 0}</button></div>
                 {p.desc && <p className="text-[11px] text-zinc-400 break-words">{p.desc}</p>}
-                <p className="text-[10px] text-zinc-500">{p.subject || 'Khác'} · {p.count || 0} {p.type === 'quiz' ? T('câu', 'questions') : T('từ', 'words')} · {T('bởi', 'by')} {p.authorName || '—'} · {relTime(p.createdAt)}</p>
+                <p className="text-[10px] text-zinc-500">{p.subject || 'Khác'} · {p.count || 0} {p.type === 'quiz' ? T('câu', 'questions') : T('từ', 'words')} · {T('bởi', 'by')} {p.authorUid && userOf(p.authorUid) ? <button onClick={() => openProfile(p.authorUid)} className="font-black text-cyan-400 hover:underline">{p.authorName || '—'}</button> : (p.authorName || '—')} · {relTime(p.createdAt)}</p>
+                {(p.authorUid === user.uid || isAdmin) && (p.likes || 0) > 0 && <button onClick={() => showLikers(p)} className="text-[10px] font-black text-pink-300 border border-pink-900 px-2 py-1 hover:bg-pink-900/20">👥 {T('Ai đã thích', 'Who liked this')} ({p.likes})</button>}
                 <div className="flex gap-1"><button onClick={() => use(p)} className="flex-1 bg-yellow-600 hover:bg-yellow-500 text-black py-3 min-h-[44px] text-[11px] font-black">{T('DÙNG MÃ', 'USE CODE')} <span className="font-mono">{p.code}</span></button>
                     <button onClick={() => copy(p)} className="px-3 min-h-[44px] border border-zinc-700 text-zinc-300 text-[10px] font-black hover:text-white">{T('Chép', 'Copy')}</button>
+                    {p.authorUid !== user.uid && <button onClick={() => { sfx('OPEN'); onReport && onReport({ type: p.type, id: p.code, label: p.title }); }} aria-label={T('Báo cáo bài đăng', 'Report post')} title={T('Báo cáo cho quản trị viên', 'Report to admins')} className="px-3 min-h-[44px] border border-zinc-700 text-zinc-400 text-[10px] font-black hover:text-red-400 hover:border-red-800">🚩</button>}
                     {(p.authorUid === user.uid || isAdmin) && <button onClick={() => del(p)} aria-label={T('Gỡ bài', 'Remove')} className="px-3 min-h-[44px] border border-red-800 text-red-400 text-[10px] font-black hover:bg-red-900/30">🗑</button>}</div>
             </div>; })}
         </div>}
         {tab === 'POST' && <div className="flex-1 overflow-y-auto custom-scrollbar space-y-3 pr-1 pb-16">
             <p className="text-[11px] text-zinc-400 leading-relaxed">{T('Đăng MÃ chia sẻ để mọi người cùng học. Bí Tịch: lấy mã ở Tàng Kinh Các (chỉ chủ nhân được đăng). Video: lấy mã ở mục Học Qua Video → Chia sẻ.', 'Share a code so others can study it. Quiz: get the code in your Library (owners only). Video: use Share in Video Learn.')}</p>
-            <div className="grid grid-cols-2 gap-1">{COMMUNITY_TYPES.map(t => <button key={t} onClick={() => { sfx('TOGGLE'); setF({ ...f, type: t, code: '', title: '', count: 0 }); setChecked(false); }} aria-pressed={f.type === t} className={chip(f.type === t) + ' py-3'}>{TYPE_META[t].icon} {T(TYPE_META[t].vi, TYPE_META[t].en)}</button>)}</div>
+            <div className="grid grid-cols-3 gap-1">{COMMUNITY_TYPES.map(t => <button key={t} onClick={() => { sfx('TOGGLE'); setF({ ...f, type: t, code: '', title: '', count: 0 }); setChecked(false); }} aria-pressed={f.type === t} className={chip(f.type === t) + ' py-3'}>{TYPE_META[t].icon} {T(TYPE_META[t].vi, TYPE_META[t].en)}</button>)}</div>
             <div className="flex gap-1"><input value={f.code} onChange={e => { setF({ ...f, code: e.target.value.toUpperCase() }); setChecked(false); }} placeholder={T('Mã chia sẻ (8 ký tự)', 'Share code (8 chars)')} maxLength={14} className="flex-1 bg-zinc-900 border border-zinc-700 p-3 text-sm font-mono text-white outline-none focus:border-yellow-500" />
                 <button onClick={check} disabled={posting || !f.code.trim()} className="px-4 min-h-[44px] bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 text-white text-[11px] font-black">{posting ? '…' : T('KIỂM TRA', 'CHECK')}</button></div>
             <input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} maxLength={80} placeholder={T('Tiêu đề (3-80 ký tự)', 'Title (3-80 chars)')} className="w-full bg-zinc-900 border border-zinc-700 p-3 text-sm text-white outline-none focus:border-yellow-500" />
@@ -85,6 +98,23 @@ export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode }) {
             <button onClick={submit} disabled={posting || !checked || f.title.trim().length < 3} className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white py-4 font-black text-xs tracking-widest">{posting ? '…' : T('ĐĂNG LÊN CỘNG ĐỒNG', 'POST TO COMMUNITY')}</button>
             {!checked && <p className="text-[10px] text-zinc-500 text-center">{T('Bấm KIỂM TRA trước để xác nhận mã hợp lệ.', 'Press CHECK first to verify the code.')}</p>}
             <p className="text-[10px] text-zinc-600">{T('Nội dung vi phạm sẽ bị gỡ. Không đăng thông tin cá nhân.', 'Violating posts will be removed. Do not post personal info.')}</p>
+        </div>}
+        {likers && <div className="fixed inset-0 bg-black/90 z-[300] flex items-center justify-center p-4 animate-fadeIn" onClick={e => { if (e.target === e.currentTarget) setLikers(null); }}>
+            <div className="bg-zinc-900 border border-pink-800 p-4 w-full max-w-sm max-h-[80vh] flex flex-col">
+                <h3 className="text-sm font-black text-pink-300 uppercase tracking-widest mb-1">❤ {T('Người đã thích', 'Liked by')}</h3>
+                <p className="text-[10px] text-zinc-400 mb-3 break-words">{likers.post.title}</p>
+                <div className="flex-1 overflow-y-auto custom-scrollbar space-y-1">
+                    {likers.list === null && <p className="text-center text-xs text-zinc-500 py-6 italic">{T('Đang tải…', 'Loading…')}</p>}
+                    {likers.err && <p className="text-[11px] text-red-400">{likers.err}</p>}
+                    {likers.list && !likers.err && likers.list.length === 0 && <p className="text-center text-xs text-zinc-500 py-6">{T('Chưa có ai thích.', 'No likes yet.')}</p>}
+                    {likers.list && likers.list.map(l => { const u = userOf(l.uid); return <button key={l.uid} disabled={!u} onClick={() => { setLikers(null); openProfile(l.uid); }} className="w-full flex items-center gap-3 p-2 border border-zinc-800 bg-black text-left hover:border-cyan-600 disabled:opacity-60">
+                        {u && u.photo ? <img src={u.photo} alt="" className="w-9 h-9 object-cover border border-zinc-700" /> : <span className="w-9 h-9 flex items-center justify-center bg-zinc-800 text-zinc-500">?</span>}
+                        <span className="min-w-0 flex-1"><span className="block text-xs font-black text-white truncate">{u ? u.name : T('Tài khoản đã xoá', 'Deleted account')}</span><span className="block text-[9px] text-zinc-500">{relTime(l.at)}</span></span>
+                        {u && <span className="text-[9px] font-black text-cyan-400 uppercase">{T('Xem hồ sơ', 'Profile')} ›</span>}
+                    </button>; })}
+                </div>
+                <button onClick={() => setLikers(null)} className="mt-3 bg-zinc-800 text-white py-2 text-[10px] font-black uppercase border border-zinc-700">{T('Đóng', 'Close')}</button>
+            </div>
         </div>}
     </div>;
 }

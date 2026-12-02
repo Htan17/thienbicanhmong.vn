@@ -11,6 +11,8 @@ import { diffMarks, isEnglishWord, normalizeWord, strictSpellOk } from '../featu
 import { speak as ttsSpeak, ttsOk, RATE_NORMAL, RATE_SLOW } from '../lib/tts.js';
 import { buildExamplePrompt, parseExample } from '../lib/aiExample.js';
 import { publishQuizShare, fetchQuizShare } from '../lib/quizShare.js';
+import { publishDeckShare, fetchDeckShare } from '../lib/deckShare.js';
+import { HandwritingPad, hasCjk } from './HandwritingPad.jsx';
 
 // Thanh tiến độ dùng chung (role=progressbar để trình đọc màn hình hiểu). pct: 0-100.
 const Bar = ({ pct: p, color = 'var(--sp-a)', h = 8, label, right }) => { const v = Math.max(0, Math.min(100, Math.round(p || 0)));
@@ -38,9 +40,31 @@ const loadMode = () => { try { const m = localStorage.getItem(MODE_KEY); return 
 const SrsBars = ({ data, color = 'var(--sp-a)', labels }) => { const mx = Math.max(1, ...data), w = 100 / data.length;
     return <svg viewBox="0 0 100 40" className="w-full h-24" preserveAspectRatio="none">{data.map((v, i) => <rect key={i} x={i * w + 0.4} y={40 - (v / mx) * 38} width={w - 0.8} height={Math.max(0.5, (v / mx) * 38)} fill={color}><title>{(labels ? labels[i] + ': ' : '') + v}</title></rect>)}</svg>; };
 
-export const SuPhuHub = ({ user, onBack, playSfx }) => {
+export const SuPhuHub = ({ user, onBack, playSfx, importDeckCode, onDeckCodeUsed }) => {
     const { useState, useEffect, useRef } = React;
     useLang();
+    // ---- CHIA SẺ / NHẬN BỘ THẺ TỪ VỰNG bằng mã 8 ký tự (lib/deckShare.js) ----
+    const [handOn, setHandOn] = useState(() => { try { return localStorage.getItem('suphu_hand_v1') === '1'; } catch (e) { return false; } }); // bật luyện viết tay trong phiên ôn (chữ Hán/Nhật/Hàn)
+    const toggleHand = () => setHandOn(v => { try { localStorage.setItem('suphu_hand_v1', v ? '0' : '1'); } catch (e) {} return !v; });
+    const [dsCode, setDsCode] = useState(''); const [dsPrev, setDsPrev] = useState(null); const [dsMsg, setDsMsg] = useState(null); const [dsBusy, setDsBusy] = useState(false); const [dsShare, setDsShare] = useState(null);
+    const shareDeck = async (d) => {
+        const cards = SRS.deckCards(d.id); if (!cards.length) return;
+        if (!(await askConfirm(T('Tạo mã chia sẻ cho bộ "' + d.name + '" (' + cards.length + ' thẻ)? Chỉ chia sẻ từ, nghĩa, phiên âm và ví dụ — không kèm tiến độ học của bạn.', 'Create a share code for "' + d.name + '" (' + cards.length + ' cards)? Only words, meanings, pronunciation and examples are shared — not your progress.')))) return;
+        setDsBusy(true); setDsMsg(null);
+        try { const r = await publishDeckShare(firestore, user.uid, { name: d.name, lang: d.lang, mode: d.mode }, cards); setDsShare({ code: r.code, name: d.name, count: r.count }); playSfx && playSfx('REWARD'); }
+        catch (e) { playSfx && playSfx('ERROR'); setDsMsg({ ok: false, t: e && e.code === 'permission-denied' ? 'Chưa chia sẻ được: cần deploy Firestore Rules REV12+ (deckShares).' : 'Không tạo được mã: ' + String((e && e.message) || '').slice(0, 80) }); }
+        setDsBusy(false); };
+    const lookDeck = async (raw) => { setDsBusy(true); setDsMsg(null); setDsPrev(null);
+        try { const r = await fetchDeckShare(firestore, raw); setDsPrev(r); playSfx && playSfx('DING'); }
+        catch (e) { playSfx && playSfx('WRONG'); setDsMsg({ ok: false, t: e && e.code === 'permission-denied' ? 'Bộ từ này đã bị gỡ ẩn hoặc bạn chưa có quyền xem.' : String((e && e.message) || 'Lỗi').slice(0, 120) }); }
+        setDsBusy(false); };
+    const takeDeck = () => { const p = dsPrev; if (!p) return;
+        if (SRS.cards().length + p.items.length > 4000) return setDsMsg({ ok: false, t: 'Kho thẻ tối đa 4000 thẻ. Hãy xoá bớt bộ từ cũ.' });
+        const r = SRS.addDeck({ name: p.name, lang: p.lang, mode: p.mode }, p.items);
+        if (!r || !r.id) return setDsMsg({ ok: false, t: 'Tất cả các từ này đã có sẵn trong các bộ từ khác của bạn.' });
+        setDsMsg({ ok: true, t: 'Đã nhận bộ "' + p.name + '": ' + r.added + ' thẻ mới' + (r.adopted ? ', ' + r.adopted + ' thẻ có sẵn được nhập vào bộ' : '') + (r.dup ? ', bỏ ' + r.dup + ' từ trùng' : '') + '.' });
+        setDsPrev(null); setDsCode(''); playSfx && playSfx('REWARD'); };
+    useEffect(() => { if (importDeckCode) { setDsCode(importDeckCode); lookDeck(importDeckCode); onDeckCodeUsed && onDeckCodeUsed(); } }, [importDeckCode]);
     const [undoSnap, setUndoSnap] = useState(null); // ảnh chụp để hoàn tác sau khi xoá ngôn ngữ/toàn bộ (12 giây)
     const [tv, tick] = useState(0); const [tab, setTab] = useState('SUPHU'); const [sess, setSess] = useState(null); const [sum, setSum] = useState(null); const [msg, setMsg] = useState('');
     const [tmode, setTmodeRaw] = useState(loadMode);
@@ -303,6 +327,18 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                             </div>}
                         </div>}
                     </div>
+                    <div className="bg-black/50 border border-emerald-900/60 p-3 space-y-2">
+                        <p className="text-[10px] font-black text-emerald-300 uppercase">📥 {T('Nhận bộ thẻ từ vựng bằng mã', 'Get a vocab deck by code')}</p>
+                        <div className="flex gap-1"><input value={dsCode} onChange={e => setDsCode(e.target.value.toUpperCase())} placeholder={T('Mã bộ từ (8 ký tự)', 'Deck code (8 chars)')} maxLength={14} aria-label={T('Mã bộ từ', 'Deck code')} data-sfx="off" className="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 p-2.5 text-sm font-mono text-white outline-none focus:border-emerald-500 min-h-[44px]" />
+                            <button disabled={dsBusy || !dsCode.trim()} onClick={() => lookDeck(dsCode)} className="px-4 min-h-[44px] bg-emerald-600 disabled:opacity-40 text-black text-[11px] font-black">{dsBusy ? '…' : T('TÌM', 'FIND')}</button></div>
+                        {dsPrev && <div className="border border-emerald-800 bg-emerald-950/20 p-2 space-y-1.5"><p className="text-xs font-black text-white break-words">{dsPrev.name}</p><p className="text-[10px] text-zinc-400">{dsPrev.lang ? langLabel(dsPrev.lang) : '—'} · {dsPrev.items.length} {T('thẻ', 'cards')}</p>
+                            <p className="text-[10px] text-zinc-500 break-words">{dsPrev.items.slice(0, 4).map(i => i.original + ' = ' + i.translated).join(' · ')}{dsPrev.items.length > 4 ? ' …' : ''}</p>
+                            <button onClick={takeDeck} className="w-full min-h-[44px] bg-emerald-500 text-black text-[11px] font-black uppercase">{T('LƯU VÀO BỘ TỪ CỦA TÔI', 'SAVE TO MY DECKS')}</button></div>}
+                        {dsShare && <div className="border border-yellow-700 bg-yellow-950/20 p-2 space-y-1.5"><p className="text-[10px] font-black text-yellow-400 uppercase">{T('Mã chia sẻ bộ', 'Share code for')} "{dsShare.name}" ({dsShare.count})</p>
+                            <div className="flex gap-1"><input readOnly value={dsShare.code} aria-label={T('Mã chia sẻ bộ từ', 'Deck share code')} data-sfx="off" onFocus={e => e.target.select()} className="flex-1 min-w-0 bg-black border border-yellow-700 p-2.5 text-center text-lg font-mono font-black tracking-widest text-yellow-300 min-h-[44px]" />
+                                <button onClick={async () => { const ok = await copyText(dsShare.code); playSfx && playSfx(ok ? 'COPIED' : 'ERROR'); setDsMsg({ ok, t: ok ? 'Đã chép mã ' + dsShare.code + '. Gửi cho bạn bè hoặc đăng ở Cộng đồng (Đăng mã → Bộ thẻ từ vựng).' : 'Máy không cho chép tự động, hãy bấm giữ vào mã để chép.' }); }} className="px-3 min-h-[44px] border border-yellow-600 text-yellow-300 text-[10px] font-black">{T('CHÉP', 'COPY')}</button></div></div>}
+                        {dsMsg && <p className={'text-[11px] ' + (dsMsg.ok ? 'text-emerald-300' : 'text-orange-300')} role="status">{dsMsg.t}</p>}
+                    </div>
                     {decks.length > 0 && <div className="bg-black/50 border border-sky-900/60 p-3 space-y-2">
                         <p className="text-[10px] font-black text-sky-300 uppercase">📚 Bộ từ của bạn (luyện gõ)</p>
                         {decks.map(d => <div key={d.id} className="border border-zinc-800 p-2 space-y-1.5">
@@ -313,6 +349,7 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                                 : <div className="flex gap-1 items-center"><p className="flex-1 text-xs text-emerald-300 font-black">🏆 Đã thuộc lòng cả bộ</p><button onClick={() => resetPath(d)} className="px-3 min-h-[44px] text-[10px] font-black border border-purple-700 text-purple-300">HỌC LẠI TỪ ĐẦU</button></div>}
                             <Bar pct={d.pct} color="var(--sp-c)" h={5} label="Độ ghi nhớ theo lịch ôn" right={d.pct + '% · thuộc ' + d.mastered + '/' + d.n} />
                             <div className="grid grid-cols-3 gap-1">{DECK_MODES.map(m => <button key={m.k} onClick={() => SRS.setDeck(d.id, { mode: m.k })} aria-pressed={d.mode === m.k} className={'py-1.5 min-h-[40px] text-[10px] font-black border leading-tight ' + (d.mode === m.k ? 'bg-sky-600 text-black border-sky-400' : 'border-zinc-700 text-zinc-400')}>{m.n}</button>)}</div>
+                            <button disabled={dsBusy} onClick={() => shareDeck(d)} className="w-full py-2 min-h-[44px] text-[10px] font-black uppercase border border-yellow-700 text-yellow-300 disabled:opacity-40">📤 {T('Chia sẻ bộ thẻ (tạo mã)', 'Share deck (get code)')}</button>
                             <button onClick={() => startDeckSession(d.id)} className={'w-full py-2.5 min-h-[44px] text-[11px] font-black uppercase ' + (d.due ? 'bg-emerald-500 text-black' : 'border border-zinc-700 text-zinc-500')}>⌨️ ÔN LỊCH SRS ({d.due} đến hạn)</button>
                         </div>)}
                         {impMsg && !impOpen && <p className={'text-[11px] ' + (impMsg.ok ? 'text-emerald-300' : 'text-orange-300')} role="status">{impMsg.t}</p>}
@@ -383,6 +420,9 @@ export const SuPhuHub = ({ user, onBack, playSfx }) => {
                             <div className="max-w-[220px] mx-auto pt-1"><Bar pct={pct(c.reviewLevel, 7)} color="var(--sp-c)" h={5} label="Cấp ghi nhớ của thẻ" right={Math.min(7, c.reviewLevel || 0) + '/7'} /></div>
                         </div>}
                     </div>
+                    {hasCjk(c.original) && <div className="border border-zinc-800 bg-black/40 p-2 space-y-2">
+                        <button onClick={toggleHand} aria-expanded={handOn} className="w-full min-h-[44px] text-[11px] font-black uppercase border border-yellow-700 text-yellow-300 hover:bg-yellow-900/20">✍️ {handOn ? T('Ẩn khung viết tay', 'Hide handwriting') : T('Luyện viết tay chữ này', 'Practise handwriting')}</button>
+                        {handOn && <HandwritingPad key={c.id + ':' + sess.i} text={c.original} guideDefault={(c.mode || 'MEANING') === 'MEANING' || c.mode === 'COPY'} />}</div>}
                     {!sess.res ? <>
                         <div className="sticky bottom-0 z-10 bg-black/95 border-t border-zinc-800 pt-2 pb-1 space-y-2">
                         <input ref={inputRef} value={sess.typed || ''} data-sfx={snd.keys ? undefined : 'off'} onChange={e => setSess({ ...sess, typed: e.target.value })} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); e.stopPropagation(); /* không để listener Enter toàn cục (qua thẻ kế) nhận cùng phím vừa dùng để chấm */ submit(); } }} placeholder={(c.mode || 'MEANING') === 'MEANING' ? 'Gõ nghĩa tiếng Việt rồi Enter...' : 'Gõ từ bằng ' + SRS.langOf(c) + ' rồi Enter...'} lang={(c.mode || 'MEANING') === 'MEANING' ? 'vi' : langCodeOf(SRS.langOf(c))} autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label="Ô gõ đáp án" className="w-full bg-black border border-yellow-600/60 p-3 text-base text-white outline-none focus:border-yellow-400" enterKeyHint="done" />

@@ -1,10 +1,24 @@
 import { RANKS } from '../../config/gameData.js';
 import { UserName } from '../../components/common.jsx';
+import { ProfileStats } from './ProfileStats.jsx';
+import { isFollowing, setFollow } from '../../lib/profileStats.js';
+
+const { useState, useEffect } = React;
 
 export function ViewProfileScreen({ core, nav, social }) {
     const { setReportTarget, user, viewingUser } = core;
     const { changeAppState } = nav;
     const { sendFriendReqToUser } = social;
+    const isSelf = !viewingUser.uid || viewingUser.uid === user?.uid;
+    const [following, setFollowing] = useState(false); const [fBusy, setFBusy] = useState(false); const [statsKey, setStatsKey] = useState(0);
+    useEffect(() => { let alive = true; setFollowing(false); if (!isSelf && user) isFollowing(user.uid, viewingUser.uid).then(v => { if (alive) setFollowing(v); }).catch(() => {}); return () => { alive = false; }; }, [viewingUser.uid, user && user.uid]);
+    const toggleFollow = async () => {
+        if (fBusy || isSelf) return; setFBusy(true);
+        try { await setFollow(user.uid, viewingUser.uid, !following); setFollowing(!following); setStatsKey(k => k + 1); }
+        catch (e) { alert('Không thực hiện được: ' + String((e && e.message) || '').slice(0, 100)); }
+        setFBusy(false);
+    };
+    const backTo = viewingUser._from || 'DASHBOARD'; // mở từ Cộng đồng thì đóng lại về Cộng đồng
     return (
                     <div className="w-full max-w-xs bg-zinc-900 border border-yellow-500/50 p-6 text-center shadow-2xl animate-fadeIn">
                         <img src={viewingUser.photo} className={`w-28 h-28 mx-auto object-cover mb-4 ${viewingUser.frame ? 'frame-'+viewingUser.frame : 'border-2 border-yellow-500'} ${viewingUser.aura||''}`} alt="avatar" />
@@ -25,9 +39,11 @@ export function ViewProfileScreen({ core, nav, social }) {
                             <div className="bg-black p-3 border border-zinc-800 shadow-md"><span className="text-zinc-500 block text-[9px] uppercase mb-1">Xếp Hạng</span><span className="text-green-400">🏆 {viewingUser.seasonScore || 0}</span></div>
                             <div className="bg-black p-3 border border-zinc-800 shadow-md"><span className="text-zinc-500 block text-[9px] uppercase mb-1">Đăng Nhập</span><span className="streak-fire">🔥 {viewingUser.streakCount || 0}</span></div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3 mt-6">
+                        <ProfileStats uid={viewingUser.uid} refreshKey={statsKey} />
+                        {!isSelf && <button onClick={toggleFollow} disabled={fBusy} aria-pressed={following} className={'w-full mt-5 py-3 text-[10px] font-black uppercase border disabled:opacity-50 ' + (following ? 'bg-cyan-900/40 text-cyan-300 border-cyan-600' : 'bg-cyan-700 text-white border-cyan-500')}>{following ? '✓ Đang theo dõi · Bỏ theo dõi' : '➕ Theo dõi'}</button>}
+                        <div className="grid grid-cols-2 gap-3 mt-3">
                             <button onClick={() => sendFriendReqToUser(viewingUser)} className="bg-yellow-600 text-black py-3 text-[10px] font-black uppercase transition-colors">Kết Giao</button>
-                            <button onClick={() => changeAppState('DASHBOARD')} className="bg-zinc-800 text-white py-3 text-[10px] font-black uppercase border border-zinc-700">ĐÓNG LẠI</button>
+                            <button onClick={() => changeAppState(backTo)} className="bg-zinc-800 text-white py-3 text-[10px] font-black uppercase border border-zinc-700">ĐÓNG LẠI</button>
                         </div>
                         {viewingUser.uid && viewingUser.uid !== user?.uid && <button onClick={() => setReportTarget({ type: 'user', id: viewingUser.uid, label: viewingUser.name })} className="w-full mt-3 text-[10px] text-red-500 font-bold uppercase py-2 border border-red-900/50">🚩 Báo cáo đạo hữu này</button>}
                     </div>
