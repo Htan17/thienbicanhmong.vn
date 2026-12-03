@@ -1,7 +1,7 @@
 import { RANKS } from '../../config/gameData.js';
 import { UserName } from '../../components/common.jsx';
 import { ProfileStats } from './ProfileStats.jsx';
-import { isFollowing, setFollow, fetchPublicPrefs } from '../../lib/profileStats.js';
+import { isFollowing, setFollow } from '../../lib/profileStats.js';
 
 const { useState, useEffect } = React;
 
@@ -10,8 +10,6 @@ export function ViewProfileScreen({ core, nav, social }) {
     const { changeAppState } = nav;
     const { sendFriendReqToUser } = social;
     const isSelf = !viewingUser.uid || viewingUser.uid === user?.uid;
-    const [pub, setPub] = useState({ showStats: true, allowFollow: true }); // quyền riêng tư công khai của người đang xem (Cá nhân hóa → Quyền riêng tư)
-    useEffect(() => { let alive = true; setPub({ showStats: true, allowFollow: true }); if (viewingUser.uid && viewingUser.uid !== (user && user.uid)) fetchPublicPrefs(viewingUser.uid).then(v => { if (alive) setPub(v); }); return () => { alive = false; }; }, [viewingUser.uid]);
     const [following, setFollowing] = useState(false); const [fBusy, setFBusy] = useState(false); const [statsKey, setStatsKey] = useState(0);
     useEffect(() => { let alive = true; setFollowing(false); if (!isSelf && user) isFollowing(user.uid, viewingUser.uid).then(v => { if (alive) setFollowing(v); }).catch(() => {}); return () => { alive = false; }; }, [viewingUser.uid, user && user.uid]);
     const toggleFollow = async () => {
@@ -41,9 +39,8 @@ export function ViewProfileScreen({ core, nav, social }) {
                             <div className="bg-black p-3 border border-zinc-800 shadow-md"><span className="text-zinc-500 block text-[9px] uppercase mb-1">Xếp Hạng</span><span className="text-green-400">🏆 {viewingUser.seasonScore || 0}</span></div>
                             <div className="bg-black p-3 border border-zinc-800 shadow-md"><span className="text-zinc-500 block text-[9px] uppercase mb-1">Đăng Nhập</span><span className="streak-fire">🔥 {viewingUser.streakCount || 0}</span></div>
                         </div>
-                        <ProfileStats uid={viewingUser.uid} refreshKey={statsKey} hidden={!isSelf && pub.showStats === false} />
-                        {!isSelf && pub.allowFollow === false && !following && <p className="mt-5 text-center text-[10px] text-zinc-500 border border-zinc-800 py-3">🔒 Người này không nhận theo dõi mới.</p>}
-                        {!isSelf && (pub.allowFollow !== false || following) && <button onClick={toggleFollow} disabled={fBusy} aria-pressed={following} className={'w-full mt-5 py-3 text-[10px] font-black uppercase border disabled:opacity-50 ' + (following ? 'bg-cyan-900/40 text-cyan-300 border-cyan-600' : 'bg-cyan-700 text-white border-cyan-500')}>{following ? '✓ Đang theo dõi · Bỏ theo dõi' : '➕ Theo dõi'}</button>}
+                        <ProfileStats uid={viewingUser.uid} refreshKey={statsKey} />
+                        {!isSelf && <button onClick={toggleFollow} disabled={fBusy} aria-pressed={following} className={'w-full mt-5 py-3 text-[10px] font-black uppercase border disabled:opacity-50 ' + (following ? 'bg-cyan-900/40 text-cyan-300 border-cyan-600' : 'bg-cyan-700 text-white border-cyan-500')}>{following ? '✓ Đang theo dõi · Bỏ theo dõi' : '➕ Theo dõi'}</button>}
                         <div className="grid grid-cols-2 gap-3 mt-3">
                             <button onClick={() => sendFriendReqToUser(viewingUser)} className="bg-yellow-600 text-black py-3 text-[10px] font-black uppercase transition-colors">Kết Giao</button>
                             <button onClick={() => changeAppState(backTo)} className="bg-zinc-800 text-white py-3 text-[10px] font-black uppercase border border-zinc-700">ĐÓNG LẠI</button>

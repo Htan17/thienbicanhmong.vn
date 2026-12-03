@@ -17,11 +17,9 @@ export const DEFAULT_NOTIF = Object.freeze({
     groups: Object.freeze({ messages: true, community: true, ranking: true, learning: true, content: true, rewards: true }),
     quiet: Object.freeze({ start: '07:00', end: '22:00', tz: '', dnd: false, restDays: Object.freeze([]) }),
 });
-export const ACCENTS = Object.freeze([['gold', 'Kim sắc', 'Gold', '#eab308'], ['jade', 'Ngọc bích', 'Jade', '#10b981'], ['sky', 'Thanh thiên', 'Sky', '#0ea5e9'], ['violet', 'Tử điện', 'Violet', '#8b5cf6'], ['rose', 'Chu sa', 'Rose', '#f43f5e']]);
-export const FONT_SCALES = Object.freeze([90, 100, 115, 130]);
 export const DEFAULT_PERSONAL = Object.freeze({
     learning: Object.freeze({ dailyGoalMin: 20, sessionMin: 15, reminder: false, reminderTime: '19:00', streakReminder: true }),
-    ui: Object.freeze({ reduceMotion: false, accent: 'gold', fontScale: 100 }),
+    ui: Object.freeze({ reduceMotion: false }),
     privacy: Object.freeze({ showActivity: true, showStats: true, allowFollow: true }),
 });
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -42,7 +40,7 @@ export function normalizeNotif(o) {
 export function normalizePersonal(o) {
     o = o && typeof o === 'object' ? o : {}; const D = DEFAULT_PERSONAL, l = o.learning || {}, u = o.ui || {}, p = o.privacy || {};
     return { learning: { dailyGoalMin: int(l.dailyGoalMin, D.learning.dailyGoalMin, 5, 240), sessionMin: int(l.sessionMin, D.learning.sessionMin, 5, 120), reminder: bool(l.reminder, false), reminderTime: hhmm(l.reminderTime, D.learning.reminderTime), streakReminder: bool(l.streakReminder, true) },
-        ui: { reduceMotion: bool(u.reduceMotion, false), accent: ACCENTS.some(a => a[0] === u.accent) ? u.accent : 'gold', fontScale: FONT_SCALES.includes(u.fontScale) ? u.fontScale : 100 }, privacy: { showActivity: bool(p.showActivity, true), showStats: bool(p.showStats, true), allowFollow: bool(p.allowFollow, true) } };
+        ui: { reduceMotion: bool(u.reduceMotion, false) }, privacy: { showActivity: bool(p.showActivity, true), showStats: bool(p.showStats, true), allowFollow: bool(p.allowFollow, true) } };
 }
 const mins = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
 // Giờ hiện tại có nằm trong khung NHẬN thông báo không? start==end -> cả ngày. Khung qua nửa đêm (22:00 -> 06:00) được hỗ trợ.

@@ -156,7 +156,6 @@ service cloud.firestore {
         allow get: if signedIn();
         allow list: if signedIn() && request.query.limit <= 500;
         allow create: if isOwner(fid) && uid != fid
-          && (!exists(/databases/$(database)/documents/publicPrefs/$(uid)) || get(/databases/$(database)/documents/publicPrefs/$(uid)).data.get('allowFollow', true) == true) // người nhận tắt "cho phép theo dõi" -> không theo dõi mới được
           && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is number;
         allow update: if false;
         allow delete: if isOwner(fid);
@@ -327,15 +326,6 @@ service cloud.firestore {
         && request.resource.data.createdAt < request.time.toMillis() + 600000;
       allow update: if false;  // immutable
       allow delete: if signedIn() && (resource.data.get('owner', '') == request.auth.uid || isAdmin());
-    }
-
-    // ===== publicPrefs/{uid}: 3 cờ riêng tư CÔNG KHAI (Cá nhân hóa → Quyền riêng tư). Chủ ghi; đăng nhập là đọc được =====
-    match /publicPrefs/{uid} {
-      allow get: if signedIn();
-      allow list: if false;
-      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(['showActivity', 'showStats', 'allowFollow'])
-        && request.resource.data.showActivity is bool && request.resource.data.showStats is bool && request.resource.data.allowFollow is bool;
-      allow delete: if isOwner(uid);
     }
 
     // ===== pushQueue: hàng đợi đẩy thông báo, CHỈ Cloud Functions (Admin SDK) đọc/ghi =====

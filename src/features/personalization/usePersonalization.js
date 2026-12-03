@@ -16,9 +16,6 @@ export function usePersonalization({ core }) {
     const timers = useRef({});
 
     useEffect(() => { try { localStorage.setItem(CACHE, JSON.stringify(state)); } catch (e) {} }, [state]);
-    // Màu nhấn + cỡ chữ: thuộc tính/class trên <html> (CSS ở cuối css/styles.css)
-    const { accent, fontScale } = state.personal.ui;
-    useEffect(() => { try { const h = document.documentElement; if (accent && accent !== 'gold') h.setAttribute('data-tk-accent', accent); else h.removeAttribute('data-tk-accent'); if (fontScale && fontScale !== 100) { h.classList.add('tk-fs'); h.style.setProperty('--tk-fs', String(fontScale / 100)); } else { h.classList.remove('tk-fs'); h.style.removeProperty('--tk-fs'); } } catch (e) {} }, [accent, fontScale]);
     // Hiệu ứng chuyển động: class trên <html> (CSS .tk-reduce-motion trong styles.css)
     useEffect(() => { try { document.documentElement.classList.toggle('tk-reduce-motion', !!state.personal.ui.reduceMotion); } catch (e) {} }, [state.personal.ui.reduceMotion]);
 
@@ -45,12 +42,7 @@ export function usePersonalization({ core }) {
     /** patch: object gộp nông theo từng nhánh, ví dụ patchNotif({ quiet: { dnd: true } }) */
     const merge = (cur, patch) => { const out = { ...cur }; for (const k of Object.keys(patch)) out[k] = patch[k] && typeof patch[k] === 'object' && !Array.isArray(patch[k]) ? { ...(cur[k] || {}), ...patch[k] } : patch[k]; return out; };
     const patchNotif = (patch) => { setState((s) => { const next = { ...s, notif: normalizeNotif(merge(s.notif, patch)) }; stateRef.current = next; return next; }); save('notifications', 'notif', normalizeNotif); };
-    const patchPersonal = (patch) => { setState((s) => { const next = { ...s, personal: normalizePersonal(merge(s.personal, patch)) }; stateRef.current = next; return next; }); save('personal', 'personal', normalizePersonal); if (patch.privacy) savePublic(); };
-    // Quyền riêng tư CÓ HIỆU LỰC với người khác: bản công khai tối thiểu publicPrefs/{uid} (3 cờ bool). Vắng bản ghi = mặc định bật hết.
-    const savePublic = () => {
-        if (!uid) return; clearTimeout(timers.current.pub);
-        timers.current.pub = setTimeout(async () => { const v = stateRef.current.personal.privacy; try { await firestore.collection('publicPrefs').doc(uid).set({ showActivity: !!v.showActivity, showStats: !!v.showStats, allowFollow: !!v.allowFollow }); } catch (e) { setSyncError(e && e.code === 'permission-denied' ? 'rules' : 'error'); } }, 500);
-    };
+    const patchPersonal = (patch) => { setState((s) => { const next = { ...s, personal: normalizePersonal(merge(s.personal, patch)) }; stateRef.current = next; return next; }); save('personal', 'personal', normalizePersonal); };
     const resetNotif = () => { setState((s) => { const next = { ...s, notif: normalizeNotif(DEFAULT_NOTIF) }; stateRef.current = next; return next; }); save('notifications', 'notif', normalizeNotif); };
 
     // Bật/tắt THÔNG BÁO ĐẨY cho thiết bị này (gọi từ thao tác bấm). Bật: xin quyền -> lấy token FCM -> lưu users/{uid}/devices. Tắt: thu hồi token.

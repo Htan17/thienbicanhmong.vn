@@ -2,7 +2,6 @@ import { firestore } from '../../config/firebase.js';
 import { isContentBlocked } from '../../lib/contentFilter.js';
 import { T, useLang } from '../../lib/i18n.js';
 import { subscribeHidden } from '../../lib/moderation.js';
-import { fetchPublicPrefs } from '../../lib/profileStats.js';
 import { COMMUNITY_SUBJECTS, COMMUNITY_TYPES, deletePost, fetchLikers, fetchPosts, filterPosts, hasLiked, likePost, loadTitleForCode, publishPost, relTime, sortPosts, validatePost } from '../../lib/community.js';
 
 const { useState, useEffect, useMemo, useRef } = React;
@@ -22,7 +21,7 @@ export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode, all
     const openProfile = (uid) => { const u = userOf(uid); if (!u) return say(T('Không tìm thấy hồ sơ người này.', 'Profile not found.')); sfx('OPEN'); onViewProfile && onViewProfile(u); };
     const showLikers = async (p) => {
         sfx('OPEN'); setLikers({ post: p, list: null, err: '' });
-        try { const raw = await fetchLikers(firestore, p.id, 100); const prefs = await Promise.all(raw.map(l => fetchPublicPrefs(l.uid))); const list = raw.map((l, i) => ({ ...l, anon: !isAdmin && prefs[i].showActivity === false })); setLikers({ post: p, list, err: '' }); }
+        try { const list = await fetchLikers(firestore, p.id, 100); setLikers({ post: p, list, err: '' }); }
         catch (e) { setLikers({ post: p, list: [], err: T('Không tải được danh sách (cần cập nhật Firestore Rules).', 'Could not load the list (Firestore Rules need updating).') }); }
     };
     const [toast, setToast] = useState(''); const toastT = useRef(0);
@@ -108,9 +107,9 @@ export function CommunityScreen({ user, isAdmin, playSfx, onBack, onUseCode, all
                     {likers.list === null && <p className="text-center text-xs text-zinc-500 py-6 italic">{T('Đang tải…', 'Loading…')}</p>}
                     {likers.err && <p className="text-[11px] text-red-400">{likers.err}</p>}
                     {likers.list && !likers.err && likers.list.length === 0 && <p className="text-center text-xs text-zinc-500 py-6">{T('Chưa có ai thích.', 'No likes yet.')}</p>}
-                    {likers.list && likers.list.map(l => { const u = l.anon ? null : userOf(l.uid); return <button key={l.uid} disabled={!u} onClick={() => { setLikers(null); openProfile(l.uid); }} className="w-full flex items-center gap-3 p-2 border border-zinc-800 bg-black text-left hover:border-cyan-600 disabled:opacity-60">
+                    {likers.list && likers.list.map(l => { const u = userOf(l.uid); return <button key={l.uid} disabled={!u} onClick={() => { setLikers(null); openProfile(l.uid); }} className="w-full flex items-center gap-3 p-2 border border-zinc-800 bg-black text-left hover:border-cyan-600 disabled:opacity-60">
                         {u && u.photo ? <img src={u.photo} alt="" className="w-9 h-9 object-cover border border-zinc-700" /> : <span className="w-9 h-9 flex items-center justify-center bg-zinc-800 text-zinc-500">?</span>}
-                        <span className="min-w-0 flex-1"><span className="block text-xs font-black text-white truncate">{u ? u.name : l.anon ? T('Người dùng ẩn danh', 'Anonymous user') : T('Tài khoản đã xoá', 'Deleted account')}</span><span className="block text-[9px] text-zinc-500">{relTime(l.at)}</span></span>
+                        <span className="min-w-0 flex-1"><span className="block text-xs font-black text-white truncate">{u ? u.name : T('Tài khoản đã xoá', 'Deleted account')}</span><span className="block text-[9px] text-zinc-500">{relTime(l.at)}</span></span>
                         {u && <span className="text-[9px] font-black text-cyan-400 uppercase">{T('Xem hồ sơ', 'Profile')} ›</span>}
                     </button>; })}
                 </div>
