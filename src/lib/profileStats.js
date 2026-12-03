@@ -18,3 +18,9 @@ export async function setFollow(myUid, uid, on) {
     const ref = followersCol(uid).doc(myUid);
     if (on) await ref.set({ at: Date.now() }); else await ref.delete();
 }
+
+// Cờ riêng tư công khai của một người (publicPrefs/{uid}). Vắng bản ghi / lỗi mạng = mặc định bật hết (không khoá nhầm).
+export async function fetchPublicPrefs(uid) {
+    const d = { showActivity: true, showStats: true, allowFollow: true };
+    try { const s = await firestore.collection('publicPrefs').doc(uid).get(); if (!s.exists) return d; const v = s.data() || {}; return { showActivity: v.showActivity !== false, showStats: v.showStats !== false, allowFollow: v.allowFollow !== false }; } catch (e) { return d; }
+}

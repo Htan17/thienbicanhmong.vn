@@ -25,3 +25,11 @@ test('inReceiveWindow: khung thường, qua nửa đêm, và start==end = cả n
   const n = { start: '22:00', end: '06:00' }; assert.equal(inReceiveWindow(n, 23 * 60), true); assert.equal(inReceiveWindow(n, 5 * 60), true); assert.equal(inReceiveWindow(n, 12 * 60), false);
   assert.equal(inReceiveWindow({ start: '08:00', end: '08:00' }, 3 * 60), true);
 });
+
+import { ACCENTS, FONT_SCALES } from './prefsModel.js';
+test('normalizePersonal: màu nhấn + cỡ chữ chỉ nhận giá trị hợp lệ, mặc định Kim sắc/100%', () => {
+  assert.equal(normalizePersonal(null).ui.accent, 'gold'); assert.equal(normalizePersonal(null).ui.fontScale, 100);
+  assert.equal(normalizePersonal({ ui: { accent: 'jade', fontScale: 115 } }).ui.accent, 'jade'); assert.equal(normalizePersonal({ ui: { accent: 'jade', fontScale: 115 } }).ui.fontScale, 115);
+  assert.equal(normalizePersonal({ ui: { accent: 'hack', fontScale: 500 } }).ui.accent, 'gold'); assert.equal(normalizePersonal({ ui: { fontScale: '130' } }).ui.fontScale, 100);
+  assert.ok(ACCENTS.length === 5 && FONT_SCALES.includes(100));
+});

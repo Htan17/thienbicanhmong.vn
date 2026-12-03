@@ -1,4 +1,7 @@
 # CHANGELOG
+## V15.0.0-rc.0 — REV13 (phần 5) — Cá nhân hóa: giao diện + quyền riêng tư thật
+- **Màu nhấn** (Kim sắc / Ngọc bích / Thanh thiên / Tử điện / Chu sa) và **cỡ chữ** (90 / 100 / 115 / 130%) trong Cá nhân hóa → Giao diện, đồng bộ theo tài khoản. CSS ở cuối `css/styles.css` (đổi màu bằng `html[data-tk-accent]`, đổi cỡ chữ bằng `html.tk-fs`).
+- **Quyền riêng tư có hiệu lực**: `publicPrefs/{uid}` (3 cờ công khai). Ẩn thống kê hồ sơ với người khác; không nhận theo dõi mới (Rules chặn `followers` mới khi `allowFollow=false`, người đã theo dõi vẫn giữ); ẩn tên trong danh sách "Ai đã thích" (tác giả thấy "Người dùng ẩn danh", admin vẫn thấy tên). **Cần deploy `firestore.rules`.**
 ## V15.0.0-rc.0 — REV13 (phần 4) — Thông báo đẩy FCM
 - **Web Push (FCM)** dùng Firebase Messaging compat 10.7.1 và CHÍNH `sw.js` (không có service worker thứ hai): `src/features/notifications/fcmService.js`, VAPID public key ở `src/config/pushConfig.js`. Công tắc "Thông báo đẩy (thiết bị này)" trong Cá nhân hóa → Thông báo: bấm mới xin quyền (không tự xin khi đăng nhập), lưu `users/{uid}/devices/{deviceId}`, tắt = thu hồi token. Mở lại app tự làm mới token.
 - `sw.js`: xử lý `push` (chỉ hiện thông báo hệ thống khi app không đang được nhìn thấy) và `notificationclick` (mở Trung tâm thông báo).

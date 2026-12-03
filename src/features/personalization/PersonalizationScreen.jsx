@@ -1,5 +1,5 @@
 import { T, useLang } from '../../lib/i18n.js';
-import { NOTIF_GROUPS, listTimezones, deviceTz } from './prefsModel.js';
+import { NOTIF_GROUPS, ACCENTS, FONT_SCALES, listTimezones, deviceTz } from './prefsModel.js';
 import { SOUND_KEYS, SOUND_LABELS } from './soundCatalog.js';
 import { UI_KEYS } from '../../lib/audioPrefs.js';
 import { SRS } from '../../lib/srs.js';
@@ -73,8 +73,8 @@ function NotificationsSection({ p }) {
 }
 
 // ---------- 2. Giao diện ----------
-function AppearanceSection({ theme }) {
-    const { uiMode, themeMode, setUiModeAction, setThemeAction } = theme;
+function AppearanceSection({ theme, p }) {
+    const { uiMode, themeMode, setUiModeAction, setThemeAction } = theme; const { personal, patchPersonal } = p; const ui = personal.ui;
     return <div className="space-y-5">
         <Block title={T('Phong cách', 'Style')} hint={T('"Học tập" đổi thuật ngữ tu tiên sang cách gọi phổ thông.', '"Study" replaces cultivation terms with plain wording.')}>
             <Seg value={uiMode} onChange={setUiModeAction} options={[['thienkieu', '🏯 ' + T('Bí Tịch', 'Cultivation'), T('Phong cách tu tiên', 'Xianxia style')], ['study', '📘 ' + T('Học tập', 'Study'), T('Màu cơ bản, thuật ngữ học đường', 'Plain colors and wording')]]} />
@@ -82,7 +82,15 @@ function AppearanceSection({ theme }) {
         <Block title={T('Sáng / Tối', 'Light / Dark')}>
             <Seg value={themeMode} onChange={setThemeAction} options={[['dark', '🌙 ' + T('Tối', 'Dark')], ['light', '☀️ ' + T('Sáng', 'Light')], ['auto', '🖥️ ' + T('Tự động', 'Auto')]]} />
         </Block>
-        <p className="text-[10px] text-zinc-500 leading-relaxed">{T('Chế độ sáng/tối và phong cách được lưu theo tài khoản. Tuỳ chỉnh màu nhấn riêng chưa có trong REV13.', 'Theme and style are saved to your account. Custom accent colors are not part of REV13.')}</p>
+        <Block title={T('Màu nhấn', 'Accent color')} hint={T('Đổi màu chủ đạo (vàng kim) của nút, tiêu đề và viền. Một số hình minh hoạ và màu riêng của từng trò chơi giữ nguyên.', 'Changes the main (gold) color of buttons, titles and borders. Some illustrations and game-specific colors stay as they are.')}>
+            <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label={T('Màu nhấn', 'Accent color')}>{ACCENTS.map(([id, vi, en, hex]) => <button key={id} role="radio" aria-checked={ui.accent === id} onClick={() => patchPersonal({ ui: { accent: id } })} className={'flex flex-col items-center gap-1.5 py-2 min-h-[64px] border ' + (ui.accent === id ? 'border-white bg-zinc-800' : 'border-zinc-700 bg-black/40 hover:border-zinc-500')}><span className="w-7 h-7 rounded-full border border-white/30" style={{ background: hex }} aria-hidden="true" /><span className="text-[9px] font-black text-zinc-200 leading-tight text-center">{T(vi, en)}</span></button>)}</div>
+        </Block>
+        <Block title={T('Cỡ chữ', 'Text size')} hint={T('Phóng to hoặc thu nhỏ chữ toàn ứng dụng. Chọn lớn hơn nếu chữ nhỏ khó đọc trên điện thoại.', 'Scales text across the app. Pick larger if small text is hard to read on a phone.')}>
+            <Seg value={ui.fontScale} onChange={v => patchPersonal({ ui: { fontScale: v } })} options={FONT_SCALES.map(v => [v, v + '%', v === 100 ? T('Mặc định', 'Default') : v < 100 ? T('Nhỏ', 'Small') : v === 115 ? T('Lớn', 'Large') : T('Rất lớn', 'Extra large')])} />
+            <p className="border border-zinc-800 bg-black/40 p-3 text-xs text-zinc-300 leading-relaxed">{T('Xem trước: Ôn thẻ từ vựng mỗi ngày giúp bạn nhớ lâu hơn.', 'Preview: Reviewing flashcards daily helps you remember longer.')}</p>
+        </Block>
+        <button onClick={() => patchPersonal({ ui: { accent: 'gold', fontScale: 100 } })} disabled={ui.accent === 'gold' && ui.fontScale === 100} className="w-full min-h-[44px] text-[10px] font-black uppercase border border-zinc-700 text-zinc-400 hover:text-white disabled:opacity-40">{T('Đặt lại màu và cỡ chữ', 'Reset color and text size')}</button>
+        <p className="text-[10px] text-zinc-500 leading-relaxed">{T('Chế độ sáng/tối và phong cách được lưu theo tài khoản; màu nhấn và cỡ chữ được lưu theo tài khoản và đồng bộ mọi thiết bị.', 'Theme and style are saved to your account; accent color and text size sync across your devices.')}</p>
     </div>;
 }
 
@@ -139,13 +147,12 @@ function SoundSection({ audio, p }) {
 function PrivacySection({ p }) {
     const { personal, patchPersonal } = p; const v = personal.privacy;
     return <div className="space-y-5">
-        <p className="text-[10px] text-amber-400 leading-relaxed border border-amber-900/60 bg-amber-950/20 p-2">{T('Các lựa chọn dưới đây được lưu theo tài khoản. Việc áp dụng với người khác sẽ bật ở bản cập nhật có kiểm tra Firestore Rules; hiện hồ sơ vẫn hiển thị như cũ.', 'These choices are saved to your account. Enforcement toward other users arrives with a Firestore Rules update; profiles still display as before for now.')}</p>
-        <Block title={T('Hồ sơ & cộng đồng', 'Profile & community')}>
-            <Switch on={v.showActivity} onChange={x => patchPersonal({ privacy: { showActivity: x } })} label={T('Hiển thị hoạt động của tôi', 'Show my activity')} desc={T('Bài đăng và lượt thích trong Cộng đồng.', 'Posts and likes in Community.')} soon />
-            <Switch on={v.showStats} onChange={x => patchPersonal({ privacy: { showStats: x } })} label={T('Hiển thị thống kê trên hồ sơ', 'Show stats on my profile')} desc={T('Bài đăng · lượt thích · người theo dõi.', 'Posts · likes · followers.')} soon />
-            <Switch on={v.allowFollow} onChange={x => patchPersonal({ privacy: { allowFollow: x } })} label={T('Cho phép người khác theo dõi', 'Allow others to follow me')} soon />
+        <Block title={T('Hồ sơ & cộng đồng', 'Profile & community')} hint={T('Các lựa chọn này được lưu theo tài khoản và áp dụng với người khác ngay khi họ xem.', 'These choices are saved to your account and apply as soon as others look.')}>
+            <Switch on={v.showStats} onChange={x => patchPersonal({ privacy: { showStats: x } })} label={T('Hiện thống kê trên hồ sơ', 'Show stats on my profile')} desc={T('Bài đăng · lượt thích · người theo dõi. Tắt: người khác thấy "đã ẩn".', 'Posts · likes · followers. Off: others see "hidden".')} />
+            <Switch on={v.showActivity} onChange={x => patchPersonal({ privacy: { showActivity: x } })} label={T('Hiện tên tôi trong danh sách người thích', 'Show my name in "who liked" lists')} desc={T('Tắt: khi tôi thích bài của ai, họ chỉ thấy "Người dùng ẩn danh".', 'Off: when I like someone\'s post they only see "Anonymous user".')} />
+            <Switch on={v.allowFollow} onChange={x => patchPersonal({ privacy: { allowFollow: x } })} label={T('Cho phép người khác theo dõi tôi', 'Allow others to follow me')} desc={T('Tắt: không ai theo dõi mới được. Người đã theo dõi trước đó vẫn giữ.', 'Off: no new followers. Existing followers stay.')} />
         </Block>
-        <p className="text-[10px] text-zinc-500">{T('Ứng dụng hiện chưa có trạng thái trực tuyến nên không có tuỳ chọn này.', 'The app has no online-status feature, so there is no option for it.')}</p>
+        <p className="text-[10px] text-zinc-500 leading-relaxed">{T('Lưu ý: ẩn thống kê là ẩn trên giao diện hồ sơ; bài đăng công khai trong Cộng đồng vẫn hiển thị bình thường vì bạn đã chủ động đăng. Quản trị viên vẫn thấy tên để xử lý báo cáo. Ứng dụng chưa có trạng thái trực tuyến nên không có tuỳ chọn đó.', 'Note: hiding stats hides them in the profile UI; posts you chose to share in Community stay visible. Admins still see names to handle reports. The app has no online-status feature, so there is no option for it.')}</p>
     </div>;
 }
 
@@ -192,7 +199,7 @@ export function PersonalizationScreen({ user, audio, theme, personalization, onB
     const [sec, setSec] = useState(null);
     const p = personalization; const cur = SECTIONS.find(s => s.id === sec);
     const sfx = (k) => { try { playSfx && playSfx(k); } catch (e) {} };
-    const body = sec === 'notif' ? <NotificationsSection p={p} /> : sec === 'look' ? <AppearanceSection theme={theme} /> : sec === 'learn' ? <LearningSection p={p} /> : sec === 'sound' ? <SoundSection audio={audio} p={p} /> : sec === 'privacy' ? <PrivacySection p={p} /> : sec === 'data' ? <DataSection user={user} p={p} /> : null;
+    const body = sec === 'notif' ? <NotificationsSection p={p} /> : sec === 'look' ? <AppearanceSection theme={theme} p={p} /> : sec === 'learn' ? <LearningSection p={p} /> : sec === 'sound' ? <SoundSection audio={audio} p={p} /> : sec === 'privacy' ? <PrivacySection p={p} /> : sec === 'data' ? <DataSection user={user} p={p} /> : null;
     return <div className="w-full max-w-lg h-[85vh] flex flex-col p-3 animate-fadeIn">
         <div className="flex-1 min-h-0 flex flex-col border border-zinc-700 rounded-2xl bg-black overflow-hidden">
             <div className="p-4 pb-3">
