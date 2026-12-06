@@ -1,0 +1,17 @@
+## 2026-12-07 — Tích hợp Fox Runner vào AI Sư Phụ (sửa đường dẫn + build lại bundle)
+- Sửa lỗi chặn: module nằm ở `public/fox-runner/` nhưng Vercel/Firebase phục vụ thư mục gốc `.` nên iframe sẽ 404. Chuyển sang `fox-runner/` ở gốc; iframe dùng đường dẫn tương đối `fox-runner/index.html`.
+- Sửa lỗi chặn: `js/app.min.js` chưa chứa mã Fox Runner (chỉ có ở `src/`). Đã `npm run build` (esbuild 0.28.2, hash 2db693bb90); `build:check` PASS.
+- `firebase.json`: không deploy `fox-runner/tests`, `fox-runner/docs`, `fox-runner/README.md`. `sw.js`: VERSION -> `tkbc-v16-shell-13`.
+- Kiểm thử: frontend 290/290, root 30/30, fox-runner bridge 6/6, check:globals OK; E2E trình duyệt thật: không có phiên ôn -> không hỏi; đúng -> hồi sinh, giữ điểm, lần chết thứ hai không hỏi lại; sai -> kết thúc lượt.
+
+## 2026-12-06 — AI Sư Phụ: nút đổi chiều gõ (khỏi đổi bộ gõ của máy)
+- `SuPhuHub.jsx`: thanh "🔄 GÕ BẰNG: 🇻🇳 Tiếng Việt | 🈶 <ngoại ngữ> | 🎲 Tự động" ngay trong phiên Đại Đạo Ôn Tập (đổi thẻ hiện tại + mọi thẻ sau) và mục "Chiều gõ khi ôn" ở tab Sư Phụ; ghi nhớ ở localStorage `suphu_dir_v1`. Áp dụng cả Ải Học Thuộc và ôn theo bộ từ.
+- `srsTyping.js`: thêm `forceDir` (chỉ đổi MEANING↔WORD; COPY/LISTEN/SENTENCE giữ nguyên) + test. Frontend 287/287, build + build:check PASS.
+
+## Firestore trực tiếp: Chuyển BXH, mua, trang bị, bùa, đột phá, thưởng, điểm danh/chuỗi sang Firestore trực tiếp (không cần Cloud Functions / Spark)
+- Mua vật phẩm, trang bị/tháo: `firebaseDataService.js` (GIỮ NGUYÊN, không sửa). Phần còn lại: module mới `src/lib/economyDataService.js` (logic thuần `src/lib/economyPlans.js`, mã yêu cầu `src/lib/requestId.js`): kích hoạt bùa, đột phá, thưởng Vượt Ải + điểm mùa BXH + chuỗi điểm danh (một Firestore Transaction), thưởng lưu video (1 lần/link, `users/{uid}/claims`), ôn video, SRS, khôi phục chuỗi (study/dismiss/shield/spirit/fame), đọc BXH. Ledger `users/{uid}/ledger/{requestId}` (create-only) chống nhận lặp.
+- `firestore.rules`: thêm `ownerActivate`, `ownerRank`, `ownerReward`+`streakOk`, `ownerRestoreStreak`; ngày VN tính từ `request.time`; trần thưởng/ngày ở `users/{uid}/rewardState/daily` (30000 LT, 1500 DV, 1500 điểm mùa, 1200 phút Đạo Hữu) buộc khớp độ tăng spirit/fame/điểm mùa; subcollection `ledger`, `claims`, `rewardState`. Siết: trước đây BẤT KỲ ai đăng nhập cũng reset được `seasonScore/seasonLessons/examPathDailyScore` và ghi `examPathTitles` của người khác — nay chỉ chủ tài khoản được reset về 0, danh hiệu chỉ Admin SDK.
+- Hooks đã đổi: useShop, useStreakRestore, useQuiz (bỏ `startQuiz`; mã phiên = requestId), useVideoNotes, useVideoQuiz, srs.js, useLeaderboard (dùng `rankBoard`). Cloud Functions `functions/` giữ nguyên; `serverApi.js` còn dùng cho gacha, đổi tên tốn phí, Tông Môn, mã quà, xóa tài khoản, kiểm duyệt.
+- GIỚI HẠN THẬT: số câu đúng/thời gian học do client khai báo — Rules chỉ chặn trần/ngày và giá trị phi lý (không chứng minh được học thật). Gacha cần số ngẫu nhiên đáng tin nên KHÔNG chuyển. Trao thưởng cuối mùa (`finalizeSeason`) vẫn cần Cloud Functions/Blaze; BXH vẫn đọc/ghi điểm thật, chỉ không tự trao thưởng + reset mùa khi chưa deploy hàm.
+- Kiểm thử: `node tools/run-tests.mjs all` = root 30/30, frontend 286/286, functions 66/66; `build` + `build:check` PASS (esbuild 0.28.2). **`npm run test:rules` (Rules Emulator) CHƯA CHẠY ĐƯỢC** (môi trường không có mạng/firebase-tools): `tests/rules/economy.rules.test.mjs` (16 test) và `dataService.rules.test.mjs` viết sẵn nhưng chưa thực thi — phải chạy trước khi deploy rules.
+
