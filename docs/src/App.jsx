@@ -169,7 +169,7 @@ export const ThienKieuApp = () => {
 
             {/* TOP BAR */}
             {user && appState !== 'LOGIN' && appState !== 'QUIZ' && appState !== 'MAIL' && (
-                <AppHeader core={core} audio={audio} videoplayer={videoplayer} nav={nav} profile={profile} notifUnread={notifs.unread} onOpenFoxRunner={() => { setLaunchFoxRunner(true); changeAppState('SUPHU'); }} />
+                <AppHeader core={core} audio={audio} videoplayer={videoplayer} nav={nav} profile={profile} notifUnread={notifs.unread} />
             )}
             {audioErrors.BGM && bgmOn && appState !== 'LOGIN' && (
                 <div className="fixed top-14 left-0 right-0 z-40 mx-auto max-w-sm bg-red-950/95 border border-red-600 text-red-200 text-[10px] px-3 py-2 flex items-center justify-between gap-2 shadow-lg">

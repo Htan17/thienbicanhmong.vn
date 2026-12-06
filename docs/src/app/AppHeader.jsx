@@ -18,7 +18,7 @@ const SoundRow = ({ icon, title, desc, on, onToggle, vol, onVol, disabled, extra
     </div>
 );
 
-export function AppHeader({ core, audio, videoplayer, nav, profile, notifUnread = 0, onOpenFoxRunner }) {
+export function AppHeader({ core, audio, videoplayer, nav, profile, notifUnread = 0 }) {
     const { appState, latestUser, setShowMenuPanel, showMenuPanel, user } = core;
     const { audioErrors, bgmCurrentTime, bgmDuration, bgmNext, bgmOn, bgmPlaylist, bgmPrev, bgmShuffle, bgmTrackIndex, bgmVol, handleBgmUpload, handleSfxUpload, isMuted, playBgmTrackAt, playSfx, reloadAllSfx, seekBgm, setBgmVol, setSfxVol, setShowMusicPanel, sfxOn, sfxVol, showMusicPanel, toggleBgm, toggleBgmShuffle, toggleMute, toggleSfx, toggleUi, uiOn } = audio;
     const { setVideoResult } = videoplayer;
@@ -45,7 +45,6 @@ export function AppHeader({ core, audio, videoplayer, nav, profile, notifUnread 
                     )}
                     {appState !== 'DASHBOARD' && <span className="flex-1 min-w-0 truncate text-center text-[10px] font-black uppercase tracking-widest text-yellow-500 pointer-events-none">{SCREEN_TITLES[appState] || ''}</span>}
                     <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        {appState === 'DASHBOARD' && <button onClick={() => { playSfx('CLICK'); onOpenFoxRunner && onOpenFoxRunner(); }} className="shrink-0 min-h-[38px] border border-emerald-400 bg-emerald-950 text-emerald-300 px-2.5 text-[10px] sm:text-xs font-black tracking-wide hover:bg-emerald-900" aria-label="Mở tab game Fox Runner" title="Chơi Fox Runner">🦊 GAME</button>}
                         <div className="flex flex-col gap-0.5 items-end mr-0.5">
                             <span className="ui-chip text-cyan-300 border-cyan-900/80" title={(user.spirit||0).toLocaleString('vi-VN')}>💎 {formatNumber(user.spirit)}</span>
                             <span className="ui-chip text-yellow-400 border-yellow-900/80" title={(user.fame||0).toLocaleString('vi-VN')}>⭐ {formatNumber(user.fame)}</span>
