@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const game=readFileSync(new URL('../js/game.js',import.meta.url),'utf8');
+const bridge=readFileSync(new URL('../js/tkbc-bridge.js',import.meta.url),'utf8');
+test('module entrypoint loads separated CSS and JS',()=>{assert.match(html,/\.\/style\.css/);assert.match(html,/\.\/js\/game\.js/)});
+test('knowledge revive is one per run and separate from charm',()=>{assert.match(game,/G\.knowledgeReviveUsed=false/);assert.match(game,/function revive\(\)/);assert.match(game,/function finishKnowledgeRevive/)});
+test('bridge requires same-origin parent messages and real parent session state',()=>{assert.match(bridge,/event\.origin!==location\.origin/);assert.match(bridge,/SESSION_STATE/)});
+test('legacy claude global removed',()=>{assert.doesNotMatch(game,/window\.claude/)});
+test('catalog and storage are external modules',()=>{assert.match(game,/from '\.\/catalog\.js'/);assert.match(game,/from '\.\/storage\.js'/)});
+test('knowledge revival is consumed on either answer to prevent a second prompt',()=>{assert.match(game,/G\.pendingKnowledgeDeath=null; G\.knowledgeReviveUsed=true/)});
