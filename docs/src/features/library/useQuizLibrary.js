@@ -9,7 +9,7 @@ import { safeUserUpdate } from '../../lib/userData.js';
 import { shortErr } from '../../lib/format.js';
 import { parseAiQuizJson, quizJsonToLines } from './quizImportHelpers.js';
 import { publishQuizShare } from '../../lib/quizShare.js';
-import { friendlyShareError } from '../../lib/shareSafe.js';
+import { friendlyShareError, buildLibraryEntry, libraryFits, LIBRARY_FULL_MSG } from '../../lib/shareSafe.js';
 
 const { useState } = React;
 
@@ -227,10 +227,12 @@ export function useQuizLibrary({ core, audio, gemini }) {
         if (isContentBlocked(title) || isContentBlockedBody(questions.map(q => collectQuestionText(q)).join('\n'))) { playSfx('ERROR'); return alert("Nội dung chứa từ ngữ không phù hợp. Vui lòng chỉnh sửa file."); }
         try {
             const compressedCode = LZString.compressToEncodedURIComponent(JSON.stringify({ t: title, d: questions }));
-            await safeUserUpdate(user.uid, { library: firebase.firestore.FieldValue.arrayUnion({ id: Date.now(), title, data: questions, code: compressedCode }) });
+            const entry = buildLibraryEntry(Date.now(), title, questions, compressedCode); const fit = libraryFits(user.library, entry);
+            if (!fit.ok) { playSfx('ERROR'); return alert(LIBRARY_FULL_MSG(fit)); }
+            await safeUserUpdate(user.uid, { library: firebase.firestore.FieldValue.arrayUnion(entry) });
             setDocxPreview(null); setIsAddingQuiz(false);
             alert("Đã khắc ghi Bí Tịch có ảnh!"); playSfx('SUCCESS');
-        } catch (err) { alert("Không lưu được Bí Tịch: " + shortErr(err.message)); playSfx('WRONG'); }
+        } catch (err) { alert("Không lưu được Bí Tịch: " + friendlyShareError(err)); playSfx('WRONG'); }
     };
 
     return { bindMathFocus, createQuizAction, docxPreview, handleFileUpload, handleQuizImageUpload, importCode, importQuizCodeAction, insertMathSymbol, isAddingQuiz, quizImageAnalyzing, quizTextAnalyzing, quizTitle, rawQuizText, redeemMsg, redeemingCode, saveDocxImportedQuiz, setDocxPreview, setImportCode, setIsAddingQuiz, setQuizTitle, setRawQuizText, setShowMathKeyboard, shareLibraryItemAction, showMathKeyboard };

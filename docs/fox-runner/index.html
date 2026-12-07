@@ -35,7 +35,16 @@
     <div class="guide">
       <div><b>⬆ SPACE / ↑</b>Nhảy, giữ phím để cao hơn. Có nâng cấp Nhảy đôi thì bấm thêm lần nữa trên không.</div>
       <div><b>⬇ Mũi tên ↓</b>Cúi người để chui qua dơi.</div>
-      <div><b>🌸☀️🍂❄️🏜️</b>Cứ mỗi 400 m đổi một bối cảnh: bốn mùa, đầm lầy và sa mạc bão cát.</div>
+      <div><b>🌸☀️🍂❄️🏜️</b>Mỗi bối cảnh dài 700–1100 m (sa mạc khô hạn dài nhất): bốn mùa, đầm lầy và sa mạc bão cát.</div>
+    </div>
+    <div id="updNote" class="guide" hidden style="border:1px solid rgba(253,224,71,.35);border-radius:12px;padding:10px 12px;margin:10px 0;text-align:left">
+      <div style="font-weight:800;color:#fde047;margin-bottom:4px">🆕 Cập nhật 07/12/2026</div>
+      <div>🛤️ Mỗi mùa/bối cảnh dài hơn nhiều (800–1100 m), sa mạc khô hạn dài nhất.</div>
+      <div>🏝️ Đảo bay có cây lơ lửng, rêu và lá rủ xuống ở mọi bối cảnh.</div>
+      <div>🌳 Cây có tán lá nhiều lớp, viền lá rủ — không còn là khối tròn.</div>
+      <div>🌧️ Mưa ít hơn, ngắn và nhẹ hơn.</div>
+      <div>🐦 Vật phẩm Làm chậm: ban ngày do chim mang tới, ban đêm rơi xuống như sao băng; luôn xuất hiện cách xa cây.</div>
+      <button class="ghost" id="updClose" type="button" style="margin-top:8px">Đã hiểu</button>
     </div>
     <p style="font-size:12px;color:#94a3b8">Trên điện thoại: xoay ngang máy · chạm màn hình để nhảy (giữ để cao hơn), chạm vùng dưới cùng để cúi.</p>
     <div style="display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap">
@@ -61,5 +70,10 @@
   </div>
 </section>
 <script type="module" src="./js/game.js"></script>
+<script>
+(function(){ var K='hr.seenUpdate', V='2026-12-07', n=document.getElementById('updNote'), b=document.getElementById('updClose'); if(!n) return;
+  try{ if(localStorage.getItem(K)!==V) n.hidden=false; }catch(e){ n.hidden=false; }
+  if(b) b.addEventListener('click',function(){ n.hidden=true; try{ localStorage.setItem(K,V); }catch(e){} }); })();
+</script>
 </body>
 </html>

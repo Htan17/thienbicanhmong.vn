@@ -1214,3 +1214,21 @@ html[data-theme="light"] .tkbc-auth-chips li { color: #854d0e; background: rgba(
 .tkbc-prize-btn:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){.tkbc-done,.tkbc-done-icon,.tkbc-done-title,.tkbc-prize,.tkbc-prize-rank,.tkbc-prize-item i{animation:none}}
 @media (max-height:480px){.tkbc-done-icon{font-size:28px}.tkbc-prize{padding:12px}.tkbc-prize-grid{margin:8px 0}.tkbc-prize-item i{font-size:22px}}
+
+/* ===== Lật Thẻ: thanh công cụ dính trên cùng (luôn thấy nút THOÁT, kể cả 8 cặp), shop bùa, bùa gợi ý ===== */
+.tkbc-match-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px;padding:6px;margin:-2px -2px 2px;background:rgba(9,9,11,.92);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.1);border-radius:10px}
+.tkbc-match-exit{min-height:40px;padding:0 12px;border:1px solid #ef4444;color:#fca5a5;font-weight:900;font-size:11px;border-radius:8px;background:rgba(127,29,29,.3)}
+.tkbc-match-coin{margin-left:auto;font-weight:900;font-size:12px;color:#fcd34d}
+.tkbc-match-charm{min-height:40px;padding:0 10px;border:1px solid #52525b;color:#e4e4e7;font-weight:900;font-size:11px;border-radius:8px;background:#18181b}
+.tkbc-match-charm:disabled{opacity:.4}
+.tkbc-match-shopbtn{border-color:#10b981;color:#6ee7b7}
+.tkbc-match-shop{display:grid;gap:8px;padding:10px;border:1px solid rgba(16,185,129,.4);border-radius:12px;background:rgba(6,40,30,.55)}
+.tkbc-match-item{display:flex;align-items:center;gap:10px}
+.tkbc-match-buy{min-height:40px;padding:0 14px;font-weight:900;font-size:12px;border-radius:8px;color:#052e16;background:linear-gradient(180deg,#6ee7b7,#10b981)}
+.tkbc-match-buy:disabled{opacity:.4}
+@keyframes tkbcHint{0%,100%{box-shadow:0 0 0 0 rgba(253,224,71,.0)}50%{box-shadow:0 0 0 4px rgba(253,224,71,.9),0 0 22px rgba(253,224,71,.8)}}
+.tkbc-hint{animation:tkbcHint .7s ease-in-out 3}
+@media (max-height:520px){.tkbc-match-bar{padding:4px}}
+@media (prefers-reduced-motion:reduce){.tkbc-hint{animation:none;outline:3px solid #fde047}}
+/* 16 thẻ (khó): thẻ thấp hơn để vừa màn hình */
+.tkbc-match-grid[style*="--cols-l: 8"] .tkbc-match-tile{min-height:clamp(60px,10vh,96px)}

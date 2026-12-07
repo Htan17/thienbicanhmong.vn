@@ -136,10 +136,13 @@ export function useRealtimeSync({ core, leaderboard, gemini, exampath }) {
     const profileReady = loadStage >= 2;
     useEffect(() => {
         if (!authUid || !profileReady) return;
-        let isMounted = true; tlog('shared-listeners:start');
+        let isMounted = true; let usersTimer = 0, usersFirst = false; tlog('shared-listeners:start');
 
         const unsubUsers = firestore.collection('users').onSnapshot(
-            snap => { if (!isMounted) return; const usersList = []; snap.forEach(doc => usersList.push({ ...doc.data(), uid: doc.id })); rawUsersRef.current = usersList; setAllUsers(usersList.map(u => maskUser(u, hiddenSetRef.current))); },
+            snap => { if (!isMounted) return; const usersList = []; snap.forEach(doc => usersList.push({ ...doc.data(), uid: doc.id })); rawUsersRef.current = usersList;
+                // Gộp các đợt cập nhật dồn dập (mỗi người chơi đổi điểm là 1 đợt) thành 1 lần dựng lại UI mỗi 500ms; lần đầu hiện ngay.
+                const flush = () => { usersTimer = 0; if (isMounted) setAllUsers(rawUsersRef.current.map(u => maskUser(u, hiddenSetRef.current))); };
+                if (!usersFirst) { usersFirst = true; flush(); } else if (!usersTimer) usersTimer = setTimeout(flush, 500); },
             e => console.error("Lỗi lắng nghe collection 'users' (kiểm tra Firestore Rules):", e)
         );
         const unsubGuilds = firestore.collection('guilds').onSnapshot(
@@ -201,7 +204,7 @@ export function useRealtimeSync({ core, leaderboard, gemini, exampath }) {
             const seasonNextReset = seasonMetaRef.current.nextReset;
             if (seasonNextReset && now >= seasonNextReset) {
                 // Chốt mùa + phát thưởng do Cloud Function finalizeSeason (server) xử lý. Client chỉ hiển thị trạng thái, KHÔNG ghi thưởng.
-                setTimeLeftStr(prev => (String(prev).startsWith('Lỗi') ? prev : 'Đang chốt mùa giải...'));
+                setTimeLeftStr(prev => (String(prev).startsWith('Lỗi') ? prev : (now - seasonNextReset > 600000 ? 'Mùa đã hết hạn — chờ máy chủ chốt (cần deploy hàm finalizeSeason)' : 'Đang chốt mùa giải...')));
             } else if (seasonNextReset) {
                 const diffMs = seasonNextReset - now;
                 setTimeLeftStr(`${Math.floor(diffMs / 3600000)}h ${Math.floor((diffMs % 3600000) / 60000)}m ${Math.floor((diffMs % 60000) / 1000)}s`);

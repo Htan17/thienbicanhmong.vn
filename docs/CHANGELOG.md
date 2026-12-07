@@ -1,3 +1,28 @@
+## 2026-12-07 (đợt 9) — Fox Runner: mùa dài hơn, đảo bay, tán lá, mưa ít, vật phẩm Làm chậm
+- Độ dài bối cảnh: xuân/hạ/thu/đông 800 m, đầm lầy 700 m, sa mạc khô hạn 1100 m (trước 400 m).
+- Đảo bay có cây lơ lửng, rêu/dây/lá/băng rủ ở mọi bối cảnh (phông nền, không va chạm).
+- Cây và bụi có tán lá nhiều lớp, viền lá rủ (thay cho khối tròn).
+- Mưa ít, ngắn, nhẹ hơn.
+- Vật phẩm Làm chậm: ban ngày do chim mang tới, ban đêm rơi như sao băng; luôn cách chướng ngại ≥ 360 px.
+- Thông báo cập nhật trong màn hình đầu game. sw.js: tkbc-v16-shell-27.
+- CHƯA làm: chốt mùa BXH/Tông Môn/Đạo Hữu ghi thẳng Firestore (mới ở mức thiết kế). Chưa chạy lại bộ test của repo sau đợt này.
+
+## 2026-12-07 (đợt 8) — Tông Môn ghi thẳng Firestore (khôi phục cách ghi của bản docs cũ)
+- Đối chiếu `docs.zip` (bản cũ không có Functions): tông môn ghi trực tiếp `guilds/*` + `users.guild`. Đã chuyển cả 9 thao tác (lập bang, gia nhập, rời, trục xuất, chuyển ngôi, giải tán, nâng cấp, trang hoàng, đổi Công Trạng) sang `src/lib/directApi.js` (cùng chữ ký), `useGuild.js` import từ đó. Logic kiểm tra (sức chứa, quyền Bang Chủ, giá perk, điều kiện nâng cấp) nằm ở `src/lib/guildPlans.js`, có test đối chiếu `functions/lib` (`guildPlans.test.mjs`). **Không xóa file nào trong `functions/`.**
+- `firestore.rules`: thêm `ownerGuildPay` (chỉ được TRỪ Linh Thạch ≤5000/lần cho lập bang/phạt rời bang/trang hoàng) và `ownerGuildExchange` (đổi Công Trạng lấy quà: `guilds.exp` phải giảm đúng giá cùng giao dịch, phần nhận khớp bảng quà). Các nhánh kick (`guild=null`) và `guilds` vốn đã có. **Cần deploy lại rules; chưa kiểm bằng emulator.**
+- Vẫn qua Functions (cố ý): xóa tài khoản, kiểm duyệt admin, thống kê nghiên cứu (cần quyền server).
+- Giới hạn đã biết: giá lập bang/phạt/perk do máy khách khai, rules chỉ chặn việc cộng tiền và giới hạn mức trừ.
+- sw.js: tkbc-v16-shell-26.
+
+## 2026-12-07 (đợt 7) — Sửa lỗi từ video: đăng bộ thẻ, Bộ đề >1 MB, game lật thẻ, hồi sinh, tốc độ
+- **Đăng bộ thẻ từ vựng lên Cộng đồng báo "Missing or insufficient permissions"**: `firestore.rules` (`community` create) chỉ kiểm tra mã tồn tại cho `quiz`/`video`, thiếu nhánh `deck` nên luôn bị từ chối. Đã thêm kiểm tra `deckShares/{code}` (cả `firestore.rules.hardened`). **Cần deploy lại rules.**
+- **Lưu Bộ đề có ảnh lỗi "document size exceeds 1 MiB"**: Tàng Kinh Các nằm trong 1 document `users/{uid}`. Bí Tịch lớn nay chỉ giữ `data` (bỏ bản nén `code` trùng lặp, giảm ~50%), kiểm tra dung lượng trước khi lưu và báo rõ ràng thay vì lỗi kỹ thuật (`shareSafe.js`: `buildLibraryEntry`, `libraryFits`).
+- **BXH hiện mãi "Đang chốt mùa giải..."**: nguyên nhân là hàm `finalizeSeason` (Cloud Function) chưa được deploy nên không ai chốt mùa. Khi quá hạn >10 phút, giao diện nói đúng tình trạng thay vì quay mãi. Muốn tự chốt cần deploy `functions` (không xóa file nào).
+- **Hồi Sinh Tri Thức**: nền mới là cổng torii + trăng + cáo (SVG gốc, `fox-runner/assets/revive-torii.svg`), khung nhập nằm giữa cổng, giảm làm mờ nền; bỏ ảnh khung cũ lệch.
+- **Lật Thẻ**: thanh công cụ dính trên cùng (nút THOÁT luôn thấy, hết bị che ở chế độ 8 cặp), thẻ thấp hơn ở 16 ô; **Shop bùa** (💡 Gợi Ý 25 xu: làm sáng một cặp 2 giây; 🧹 Xóa Bỏ 60 xu: tự ghép một cặp); xu game kiếm khi hoàn thành ván; ví/bùa/kỷ lục đồng bộ theo tài khoản (`matchBest/{uid}`, rules cập nhật).
+- **Tốc độ Firebase**: bật cache IndexedDB (`enablePersistence`, nhiều tab), gộp cập nhật danh sách người dùng (tối đa 1 lần dựng lại/500ms thay vì mỗi thay đổi).
+- sw.js: tkbc-v16-shell-25.
+
 ## 2026-12-07 (đợt 6) — Lưu/chia sẻ mã Bí Tịch ổn định + khung hoàn thành/nhận giải mới
 - `src/lib/shareSafe.js` (mới): làm sạch dữ liệu (bỏ undefined/NaN), chặn >900 KB với thông báo rõ, chống trùng mã, tự thử lại khi mạng chập chờn, đọc lại xác nhận mã đã lưu. `quizShare.js`, `deckShare.js`, `SuPhuHub.jsx`, `useQuizLibrary.js` dùng chung; lỗi không còn bị nuốt im lặng. Test: `shareSafe.test.mjs`.
 - Thiết kế lại khung "Hoàn thành phiên học" (SuPhuHub) và khung "Nhận thưởng mùa giải" (SeasonRewardModal): thẻ thống kê, hiệu ứng, tôn trọng giảm chuyển động, gọn trên màn ngang.

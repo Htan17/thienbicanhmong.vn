@@ -3,6 +3,7 @@
 // Tệp functions/ vẫn giữ nguyên (không xóa), chỉ không còn được gọi cho các thao tác dưới đây.
 import { firestore } from '../config/firebase.js';
 
+import { guildPerkCost, guildUpgradePlan, guildJoinPlan, guildKickPlan, guildTransferPlan, guildDissolvePlan, isGuildLeader, GUILD_OFFERS, GUILD_CREATE_COST, GUILD_LEAVE_FINE } from './guildPlans.js';
 import { NAME_RE, GACHA_COST, RENAME_SPIRIT, RENAME_FAME, gachaOutcome } from './directRules.js';
 export { NAME_RE, GACHA_COST, RENAME_SPIRIT, RENAME_FAME, gachaOutcome };
 const err = (code, message) => Object.assign(new Error(message), { code });
@@ -75,5 +76,115 @@ export const redeemGiftCode = async (code) => {
     const s = d.s || 0, f = d.f || 0, uses = d.uses || 0; if (d.maxUses != null && uses >= d.maxUses) throw err('failed-precondition', 'Mã đã hết lượt');
     tx.update(uRef, { spirit: (user.spirit || 0) + s, fame: (user.fame || 0) + f, usedCodes: [...used, c] });
     tx.update(cRef, { uses: uses + 1 }); return { s, f };
+  });
+};
+
+// ===== Tông Môn: ghi thẳng Firestore (cùng chữ ký serverApi.js). Quyền Bang Chủ lấy từ guilds/{tên}.leader trong transaction. =====
+// Rules: guilds (Bang Chủ sửa; thành viên chỉ members/exp), users.guild (đặt null để trục xuất), ownerGuildPay (chỉ TRỪ spirit), ownerGuildExchange.
+const planErr = (p) => err(p.code || 'failed-precondition', p.error);
+const guildNameOf = (v) => { const s = String(v || '').replace(/[\/\.\#\$\[\]]/g, '').trim(); if (!s || s.length > 30) throw err('invalid-argument', 'Tên Tông môn không hợp lệ'); return s; };
+const myGuild = (user) => 'guilds/' + (user.guild || '_');
+export const createGuild = async (name) => {
+  const uid = me(); const gn = guildNameOf(name);
+  return run(async (tx) => {
+    const uRef = firestore.doc('users/' + uid), gRef = firestore.doc('guilds/' + gn); const [u, g] = await Promise.all([tx.get(uRef), tx.get(gRef)]);
+    if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ'); if (g.exists) throw err('failed-precondition', 'Tên Tông môn đã tồn tại');
+    if (u.data().guild) throw err('failed-precondition', 'Đã ở trong một Tông môn'); if ((u.data().spirit || 0) < GUILD_CREATE_COST) throw err('failed-precondition', 'Không đủ ' + GUILD_CREATE_COST + ' Linh Thạch');
+    const guildId = String(Math.floor(100000 + rnd() * 900000));
+    tx.set(gRef, { name: gn, level: 1, members: [uid], leader: uid, guildId, notice: 'Chào mừng đến với tông môn!', exp: 0 });
+    tx.update(uRef, { spirit: (u.data().spirit || 0) - GUILD_CREATE_COST, guild: gn });
+    return { guildId, name: gn };
+  });
+};
+export const joinGuild = async (guild, inviteId = null) => {
+  const uid = me(); const key = String(guild || '').trim(); if (!key || key.length > 40 || /\//.test(key)) throw err('invalid-argument', 'Mã hoặc tên Tông môn không hợp lệ');
+  let gName = null; const byName = await firestore.doc('guilds/' + key).get().catch((e) => { throw wrap(e); });
+  if (byName.exists) gName = key; else { const q = await firestore.collection('guilds').where('guildId', '==', key).limit(1).get().catch((e) => { throw wrap(e); }); if (!q.empty) gName = q.docs[0].id; }
+  if (!gName) throw err('not-found', 'Không tìm thấy Tông môn');
+  return run(async (tx) => {
+    const uRef = firestore.doc('users/' + uid), gRef = firestore.doc('guilds/' + gName); const [u, g] = await Promise.all([tx.get(uRef), tx.get(gRef)]);
+    if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const plan = guildJoinPlan(g.exists ? g.data() : null, uid, u.data().guild); if (plan.error) throw planErr(plan);
+    tx.update(gRef, { members: plan.members });
+    const upd = { guild: gName }; if (inviteId != null) upd.requests = (u.data().requests || []).filter((r) => String(r && r.id) !== String(inviteId));
+    tx.update(uRef, upd); return { joined: gName };
+  });
+};
+export const leaveGuild = async () => {
+  const uid = me();
+  return run(async (tx) => {
+    const uRef = firestore.doc('users/' + uid); const u = await tx.get(uRef); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const name = u.data().guild; if (!name) throw err('failed-precondition', 'Không ở trong Tông môn nào');
+    if ((u.data().spirit || 0) < GUILD_LEAVE_FINE) throw err('failed-precondition', 'Không đủ tài sản để nộp phạt ' + GUILD_LEAVE_FINE + ' Linh Thạch');
+    const gRef = firestore.doc('guilds/' + name); const g = await tx.get(gRef);
+    if (g.exists) { const rest = (g.data().members || []).filter((m) => m !== uid); if (!rest.length) tx.delete(gRef); else tx.update(gRef, { members: rest, leader: isGuildLeader(g.data(), uid, u.data().name) ? rest[0] : g.data().leader }); }
+    tx.update(uRef, { spirit: (u.data().spirit || 0) - GUILD_LEAVE_FINE, guild: null }); return { left: name };
+  });
+};
+export const kickGuildMember = async (targetUid) => {
+  const uid = me(); const t = String(targetUid || ''); if (!t || /\//.test(t)) throw err('invalid-argument', 'Người nhận không hợp lệ');
+  return run(async (tx) => {
+    const uRef = firestore.doc('users/' + uid), tRef = firestore.doc('users/' + t); const [u, tu] = await Promise.all([tx.get(uRef), tx.get(tRef)]); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const gRef = firestore.doc(myGuild(u.data())); const g = await tx.get(gRef);
+    const plan = guildKickPlan(g.exists ? g.data() : null, uid, u.data().name, t); if (plan.error) throw planErr(plan);
+    tx.update(gRef, { members: plan.members }); if (tu.exists && tu.data().guild === gRef.id) tx.update(tRef, { guild: null }); return { kicked: t };
+  });
+};
+export const transferGuildLeader = async (targetUid) => {
+  const uid = me(); const t = String(targetUid || ''); if (!t || /\//.test(t)) throw err('invalid-argument', 'Người nhận không hợp lệ');
+  return run(async (tx) => {
+    const u = await tx.get(firestore.doc('users/' + uid)); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const gRef = firestore.doc(myGuild(u.data())); const g = await tx.get(gRef);
+    const plan = guildTransferPlan(g.exists ? g.data() : null, uid, u.data().name, t); if (plan.error) throw planErr(plan);
+    tx.update(gRef, { leader: plan.leader }); return { leader: plan.leader };
+  });
+};
+export const dissolveGuild = async () => {
+  const uid = me();
+  return run(async (tx) => {
+    const u = await tx.get(firestore.doc('users/' + uid)); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const gRef = firestore.doc(myGuild(u.data())); const g = await tx.get(gRef);
+    const plan = guildDissolvePlan(g.exists ? g.data() : null, uid, u.data().name); if (plan.error) throw planErr(plan);
+    const refs = plan.members.map((m) => firestore.doc('users/' + m)); const ms = await Promise.all(refs.map((r) => tx.get(r)));
+    ms.forEach((m) => { if (m.exists && m.data().guild === gRef.id) tx.update(m.ref, { guild: null }); });
+    tx.delete(gRef); return { dissolved: gRef.id };
+  });
+};
+export const upgradeGuild = async () => {
+  const uid = me();
+  return run(async (tx) => {
+    const u = await tx.get(firestore.doc('users/' + uid)); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const gRef = firestore.doc(myGuild(u.data())); const g = await tx.get(gRef); if (!g.exists) throw err('failed-precondition', 'Tông môn không tồn tại');
+    if (!isGuildLeader(g.data(), uid, u.data().name)) throw err('permission-denied', 'Chỉ Bang Chủ mới có quyền này');
+    const ms = await Promise.all((g.data().members || []).slice(0, 50).map((m) => tx.get(firestore.doc('users/' + m))));
+    const plan = guildUpgradePlan(g.data(), ms.map((m) => (m.exists ? m.data().rank : null))); if (plan.error) throw err('failed-precondition', plan.error);
+    tx.update(gRef, { level: plan.level }); return { level: plan.level };
+  });
+};
+export const buyGuildPerk = async (perkType, value) => {
+  const uid = me(); const v = typeof value === 'string' ? value.slice(0, 40) : null; if (v === null) throw err('invalid-argument', 'value');
+  const cost = guildPerkCost(String(perkType || ''), v); if (cost.error) throw err('invalid-argument', cost.error);
+  return run(async (tx) => {
+    const uRef = firestore.doc('users/' + uid); const u = await tx.get(uRef); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const gRef = firestore.doc(myGuild(u.data())); const g = await tx.get(gRef); if (!g.exists) throw err('failed-precondition', 'Tông môn không tồn tại');
+    if (!isGuildLeader(g.data(), uid, u.data().name)) throw err('permission-denied', 'Chỉ Bang Chủ mới có quyền này');
+    if ((cost.spirit || 0) > (u.data().spirit || 0)) throw err('failed-precondition', 'Không đủ Linh Thạch');
+    if ((cost.exp || 0) > (g.data().exp || 0)) throw err('failed-precondition', 'Tông môn không đủ Công Trạng');
+    const gUpd = { [perkType]: v }; if (cost.exp) gUpd.exp = FV().increment(-cost.exp);
+    tx.update(gRef, gUpd); if (cost.spirit) tx.update(uRef, { spirit: (u.data().spirit || 0) - cost.spirit });
+    return { perkType, value: v };
+  });
+};
+export const exchangeGuildExp = async (offerId) => {
+  const uid = me(); const o = Object.prototype.hasOwnProperty.call(GUILD_OFFERS, offerId) ? GUILD_OFFERS[offerId] : null; if (!o) throw err('invalid-argument', 'Phần thưởng không tồn tại');
+  return run(async (tx) => {
+    const uRef = firestore.doc('users/' + uid); const u = await tx.get(uRef); if (!u.exists) throw err('failed-precondition', 'Chưa có hồ sơ');
+    const gRef = firestore.doc(myGuild(u.data())); const g = await tx.get(gRef); if (!g.exists) throw err('failed-precondition', 'Tông môn không tồn tại');
+    if (!isGuildLeader(g.data(), uid, u.data().name)) throw err('permission-denied', 'Chỉ Bang Chủ mới có quyền này');
+    if ((g.data().exp || 0) < o.cost) throw err('failed-precondition', 'Tông môn không đủ Công Trạng');
+    const inv = Array.isArray(u.data().inventory) ? u.data().inventory : []; const sp = u.data().spirit || 0; const upd = {}; let note = '';
+    if (o.type === 'spirit') upd.spirit = sp + o.value; else if (o.type === 'x2') upd.inventory = [...inv, 'x2_card', 'x2_card'];
+    else if (inv.includes(o.value)) { upd.spirit = sp + 2000; note = 'duplicate_refund'; } else upd.inventory = [...inv, o.value];
+    tx.update(gRef, { exp: (g.data().exp || 0) - o.cost }); tx.update(uRef, upd); return { offerId, note };
   });
 };

@@ -1,6 +1,6 @@
 import { RANKS } from '../../config/gameData.js';
 import { blockMessage, checkContent, isReservedName, sanitizePublicText } from '../../lib/contentFilter.js';
-import { buyGuildPerk, createGuild, dissolveGuild, exchangeGuildExp, joinGuild, kickGuildMember, leaveGuild, transferGuildLeader, upgradeGuild } from '../../lib/serverApi.js';
+import { buyGuildPerk, createGuild, dissolveGuild, exchangeGuildExp, joinGuild, kickGuildMember, leaveGuild, transferGuildLeader, upgradeGuild } from '../../lib/directApi.js';
 import { firestore } from '../../config/firebase.js';
 import { shortErr } from '../../lib/format.js';
 

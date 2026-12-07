@@ -40,6 +40,10 @@ export const auth = firebase.auth(); export const firestore = firebase.firestore
 // Phải gọi TRƯỚC mọi thao tác Firestore; bỏ qua khi chạy Emulator.
 if (!USING_EMULATORS) { try { firestore.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('[TKBC] Không đặt được tuỳ chọn kết nối Firestore:', e && e.message); } }
 
+// Bộ nhớ đệm IndexedDB: lần mở sau app hiện dữ liệu ngay từ cache rồi mới đồng bộ mạng (nhanh hơn rõ rệt, ít lượt đọc hơn).
+// Nhiều tab: synchronizeTabs. Lỗi (trình duyệt riêng tư, tab khác giữ khóa) thì bỏ qua, app vẫn chạy bình thường.
+if (!USING_EMULATORS) { try { firestore.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {} }
+
 let functionsInst = null;
 // Một instance Functions dùng chung (đúng region; trỏ về Emulator khi chạy local).
 export const getFunctions = () => {

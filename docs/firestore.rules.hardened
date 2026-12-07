@@ -390,7 +390,8 @@ service cloud.firestore {
         && request.resource.data.likes == 0
         && request.resource.data.createdAt is number
         && ((request.resource.data.type == 'quiz' && exists(/databases/$(database)/documents/quizShares/$(request.resource.data.code)))
-            || (request.resource.data.type == 'video' && exists(/databases/$(database)/documents/videoShares/$(request.resource.data.code))));
+            || (request.resource.data.type == 'video' && exists(/databases/$(database)/documents/videoShares/$(request.resource.data.code)))
+            || (request.resource.data.type == 'deck' && exists(/databases/$(database)/documents/deckShares/$(request.resource.data.code))));
       // chỉ được tăng lượt thích đúng 1 và phải kèm tài liệu "đã thích" của chính mình (ghi cùng lô)
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])

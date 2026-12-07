@@ -195,6 +195,23 @@ service cloud.firestore {
       let od = exists(rwPath(u)) ? get(rwPath(u)).data : {};
       return od.get('date', '') == vnToday() ? od : {};
     }
+    // ===== Tông Môn ghi trực tiếp (không qua Cloud Functions) =====
+    // Chi tiêu Linh Thạch cho tông môn (lập bang/rời bang phạt/trang hoàng): chỉ được TRỪ spirit (tối đa 5000 mỗi lần), không bao giờ cộng.
+    function ownerGuildPay() {
+      let ds = request.resource.data.get('spirit', 0) - resource.data.get('spirit', 0);
+      return changedKeys().hasAny(['spirit']) && changedKeys().hasOnly(['spirit', 'guild']) && ds < 0 && ds >= -5000 && request.resource.data.spirit >= 0;
+    }
+    function guildPathOf(o) { return /databases/$(database)/documents/guilds/$(o.get('guild', '_')); }
+    // Bang Chủ đổi Công Trạng lấy quà: guild.exp phải GIẢM đúng giá (cùng giao dịch) và phần nhận khớp bảng GUILD_OFFERS
+    function ownerGuildExchange() {
+      let d = request.resource.data; let o = resource.data; let gp = guildPathOf(o);
+      let spent = get(gp).data.get('exp', 0) - getAfter(gp).data.get('exp', 0);
+      let ds = d.get('spirit', 0) - o.get('spirit', 0); let dinv = d.get('inventory', []).size() - o.get('inventory', []).size();
+      return changedKeys().hasOnly(['spirit', 'inventory']) && d.get('spirit', 0) >= 0
+        && (get(gp).data.leader == request.auth.uid || get(gp).data.leader == o.get('name', '-'))
+        && ((spent == 2000 && ds == 5000 && dinv == 0) || (spent == 1000 && ds == 0 && dinv == 2)
+            || ((spent == 5000 || spent == 10000) && ((ds == 0 && dinv == 1) || (ds == 2000 && dinv == 0))));
+    }
     function ownerReward() {
       let d = request.resource.data; let o = resource.data;
       let ob = rewardBefore(request.auth.uid);                                        // bộ đếm trước giao dịch (hàm riêng: Rules giới hạn 10 biến let/hàm)
@@ -258,6 +275,8 @@ service cloud.firestore {
         || (isOwner(uid) && ownerRename())
         || (isOwner(uid) && ownerGacha())
         || (isOwner(uid) && ownerRedeem())
+        || (isOwner(uid) && ownerGuildPay())
+        || (isOwner(uid) && ownerGuildExchange())
         // Tự chữa hồ sơ RỖNG (chưa có name) về giá trị khởi điểm (useRealtimeSync)
         || (isOwner(uid) && !('name' in resource.data) && startingProfile())
         // Gửi lời mời kết bạn / tông môn: chỉ được THÊM vào danh sách requests của người khác
@@ -452,11 +471,15 @@ service cloud.firestore {
     match /matchBest/{uid} {
       allow get: if isOwner(uid);
       allow create, update: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['easy', 'mid', 'hard', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['easy', 'mid', 'hard', 'coins', 'hints', 'removes', 'wt', 'updatedAt'])
         && request.resource.data.updatedAt == request.time
         && (!('easy' in request.resource.data) || (request.resource.data.easy is int && request.resource.data.easy >= 0 && request.resource.data.easy <= 100000))
         && (!('mid' in request.resource.data) || (request.resource.data.mid is int && request.resource.data.mid >= 0 && request.resource.data.mid <= 100000))
-        && (!('hard' in request.resource.data) || (request.resource.data.hard is int && request.resource.data.hard >= 0 && request.resource.data.hard <= 100000));
+        && (!('hard' in request.resource.data) || (request.resource.data.hard is int && request.resource.data.hard >= 0 && request.resource.data.hard <= 100000))
+        && (!('coins' in request.resource.data) || (request.resource.data.coins is int && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000))
+        && (!('hints' in request.resource.data) || (request.resource.data.hints is int && request.resource.data.hints >= 0 && request.resource.data.hints <= 999))
+        && (!('removes' in request.resource.data) || (request.resource.data.removes is int && request.resource.data.removes >= 0 && request.resource.data.removes <= 999))
+        && (!('wt' in request.resource.data) || request.resource.data.wt is number);
       allow delete: if false;
     }
 
@@ -497,7 +520,8 @@ service cloud.firestore {
         && request.resource.data.likes == 0
         && request.resource.data.createdAt is number
         && ((request.resource.data.type == 'quiz' && exists(/databases/$(database)/documents/quizShares/$(request.resource.data.code)))
-            || (request.resource.data.type == 'video' && exists(/databases/$(database)/documents/videoShares/$(request.resource.data.code))));
+            || (request.resource.data.type == 'video' && exists(/databases/$(database)/documents/videoShares/$(request.resource.data.code)))
+            || (request.resource.data.type == 'deck' && exists(/databases/$(database)/documents/deckShares/$(request.resource.data.code))));
       // chỉ được tăng lượt thích đúng 1 và phải kèm tài liệu "đã thích" của chính mình (ghi cùng lô)
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
