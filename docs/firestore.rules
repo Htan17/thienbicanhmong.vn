@@ -1,0 +1,686 @@
+// ĐÂY LÀ FILE RULES DUY NHẤT ĐƯỢC DEPLOY (firebase.json). KIẾN TRÚC (Firebase Spark, KHÔNG cần Cloud Functions cho các luồng dưới):
+//   - Client xử lý TRỰC TIẾP qua Firestore (src/lib/firebaseDataService.js) và Rules là chốt chặn: MUA VẬT PHẨM (đúng giá, đúng số dư, chưa sở hữu đồ không chồng, giới hạn bùa/ngày),
+//     KÍCH HOẠT BÙA, ĐỘT PHÁ CẢNH GIỚI, TRANG BỊ/THÁO (phải sở hữu), THƯỞNG HỌC + ĐIỂM MÙA BXH (trần/ngày users/{uid}/rewardState/daily), ĐIỂM DANH/GIỮ CHUỖI/KHÔI PHỤC CHUỖI
+//     (ngày VN tính từ request.time = đồng hồ máy chủ). Rules KHÔNG có nhánh cho chủ tài khoản ghi tự do spirit/fame/inventory/rank/buffs/streak.
+//   - GIỚI HẠN THẬT: số câu đúng/thời gian học do client khai báo, Rules chỉ chặn trần/ngày + giá trị phi lý; không chứng minh được học thật. Muốn chống gian lận tuyệt đối cần máy chủ (Cloud Functions - source vẫn giữ trong functions/).
+//   - Gacha, đổi tên tốn phí, Tông Môn nâng cấp, mã quà, trao thưởng mùa vẫn do Cloud Functions (Admin SDK bỏ qua Rules) khi bạn deploy sau này.
+//   - Tạo hồ sơ chỉ với giá trị khởi điểm; cấm xoá hồ sơ từ client.
+// Test: tests/rules/*.test.mjs (npm run test:rules, cần Java + firebase-tools). Bản đích chặt hơn: firestore.rules.hardened (CHƯA kích hoạt).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function oldList(field) { return resource.data.get(field, []); }
+    function newList(field) { return request.resource.data.get(field, []); }
+    // Quản trị viên = có tài liệu admins/{uid} (chỉ tạo bằng tay trong Firebase Console)
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isHidden(key) { return exists(/databases/$(database)/documents/hiddenContent/$(key)); }
+
+    // ===== KINH TẾ: bảng giá + danh mục (PHẢI khớp functions/lib/catalog.js; test: tests/rulesCatalog.test.mjs) =====
+    function shopPrices() { return { 'luctruc': 50, 'huyetma': 100, 'cuuu': 200, 'chanlong': 500, 'viemde': 1000, 'banghan': 2000, 'mathan': 5000, 'nf_vip': 150, 'nf_maton': 300, 'nf_kiemthan': 500, 'nf_daoton': 800, 'nf_viemde': 1000, 'nf_tiende': 2000, 'nf_thanthoai': 5000, 'nf_tongsu': 99999, 'nc_cyan': 1000, 'nc_pink': 1500, 'nc_green': 2000, 'nc_purple': 2500, 'nc_gold': 3000, 'nc_blood': 4000, 'nc_darkgold': 5000, 'pa_sacred': 5000, 'pa_blood': 5000, 'pa_gold': 8000, 'pa_rainbow': 10000, 'pa_starlight': 15000, 'pa_chaos': 99999, 'theme-blood': 3000, 'theme-abyss': 3000, 'theme-gold': 8000, 'sfx_chime': 800, 'sfx_retro': 600, 'sfx_crystal': 1000, 'sfx_thunder': 1500, 'sfx_bamboo': 900, 'sfx_scifi': 1200, 'sfx_taiko': 1400, 'aura_laoma': 5000, 'linh_tu_phu': 1500, 'danh_vong_phu': 1200, 'thien_dao_lenh': 2000, 'tay_tuy_dan': 1000, 'x2_card': 3000 , 'vocuc': 99999, 'theme-vocuc': 99999, 'sfx_vocucam': 99999}; }
+    function stackableIds() { return ['linh_tu_phu', 'danh_vong_phu', 'thien_dao_lenh', 'tay_tuy_dan', 'x2_card']; }
+    function buffIds() { return ['linh_tu_phu', 'danh_vong_phu', 'thien_dao_lenh', 'tay_tuy_dan']; }
+    function frameIds() { return ['luctruc', 'huyetma', 'cuuu', 'chanlong', 'viemde', 'banghan', 'mathan', 'vocuc']; }
+    function nameFrameIds() { return ['nf_vip', 'nf_maton', 'nf_kiemthan', 'nf_daoton', 'nf_viemde', 'nf_tiende', 'nf_thanthoai', 'nf_tongsu']; }
+    function appThemeIds() { return ['theme-blood', 'theme-abyss', 'theme-gold', 'theme-vocuc']; }
+    function sfxIds() { return ['chime', 'retro', 'crystal', 'thunder', 'bamboo', 'scifi', 'taiko', 'vocucam']; }
+    function nameColorInv() { return { '#00ffff': 'nc_cyan', '#ff00ff': 'nc_pink', '#22c55e': 'nc_green', '#a855f7': 'nc_purple', '#ffdf00': 'nc_gold', '#dc2626': 'nc_blood', '#b8860b': 'nc_darkgold' }; }
+    function auraInv() { return { 'aura-sacred': 'pa_sacred', 'aura-blood': 'pa_blood', 'aura-gold': 'pa_gold', 'aura-rainbow': 'pa_rainbow', 'aura-starlight': 'pa_starlight', 'aura-chaos': 'pa_chaos' }; }
+    // Trường hồ sơ mà CHỦ TÀI KHOẢN không được sửa tự do (chỉ qua nhánh kiểm tra riêng bên dưới hoặc Cloud Functions/Admin SDK)
+    function protectedKeys() { return ['spirit', 'fame', 'inventory', 'rank', 'buffs', 'x2BoostExpiresAt', 'dailyPurchases', 'usedCodes', 'seasonScore', 'seasonLessons',
+      'examPathDailyScore', 'examPathTitles', 'streakCount', 'lastPlayedDate', 'streakRestorePending', 'name', 'currentSession',
+      'frame', 'nameFrame', 'nameColor', 'aura', 'appTheme', 'sfxPack']; }
+    // Ngày theo giờ Việt Nam (UTC+7) từ đồng hồ MÁY CHỦ, định dạng YYYY-MM-DD (khớp getVNSourceDate ở client)
+    function vnToday() {
+      let t = request.time + duration.value(7, 'h');
+      return string(t.year()) + '-' + (t.month() < 10 ? '0' : '') + string(t.month()) + '-' + (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+    // Giới hạn mua mỗi ngày: buff <=3/loại, x2_card <=2; vật phẩm khác không được đụng dailyPurchases
+    function purchaseDaily(id) {
+      let today = vnToday();
+      let dp0 = resource.data.get('dailyPurchases', {});
+      let base = dp0.get('date', '') == today ? dp0 : {'date': today, 'count': 0, 'x2': 0};
+      let b0 = base.get('b', {});
+      let dp1 = request.resource.data.get('dailyPurchases', {});
+      return id in buffIds()
+        ? (dp1.get('date', '') == today && dp1.get('x2', 0) == base.get('x2', 0)
+            && dp1.get('b', {}).get(id, 0) == b0.get(id, 0) + 1 && dp1.get('b', {}).get(id, 0) <= 3
+            && dp1.get('b', {}).diff(b0).affectedKeys().hasOnly([id]))
+        : (id == 'x2_card'
+            ? (dp1.get('date', '') == today && dp1.get('x2', 0) == base.get('x2', 0) + 1 && dp1.get('x2', 0) <= 2 && dp1.get('b', {}) == b0)
+            : !changedKeys().hasAny(['dailyPurchases']));
+    }
+    // MUA: chỉ CHI TIÊU. Thêm đúng 1 vật phẩm ở cuối kho + trừ đúng giá. Không thể mua không trả tiền, mua rẻ, hay cộng tiền.
+    function ownerPurchase() {
+      let o = resource.data; let d = request.resource.data;
+      let inv0 = o.get('inventory', []); let inv1 = d.get('inventory', []);
+      let id = inv1[inv0.size()];
+      return changedKeys().hasAll(['spirit', 'inventory'])
+        && changedKeys().hasOnly(['spirit', 'inventory', 'dailyPurchases'])
+        && inv1 is list && inv0 is list && inv1.size() == inv0.size() + 1
+        && inv1[0:inv0.size()] == inv0
+        && id is string && id in shopPrices()
+        && (id in stackableIds() || !(id in inv0))
+        && o.get('spirit', 0) >= shopPrices()[id]
+        && d.spirit == o.get('spirit', 0) - shopPrices()[id]
+        && purchaseDaily(id);
+    }
+    // TRANG BỊ / THÁO: chỉ đổi đúng 1 ô; giá trị phải rỗng (tháo) hoặc là vật phẩm ĐANG SỞ HỮU trong inventory
+    function ownerEquip() {
+      let k = changedKeys(); let d = request.resource.data; let inv = resource.data.get('inventory', []);
+      return (k.hasOnly(['frame']) && (d.frame == '' || (d.frame in frameIds() && d.frame in inv)))
+        || (k.hasOnly(['nameFrame']) && (d.nameFrame == '' || (d.nameFrame in nameFrameIds() && d.nameFrame in inv)))
+        || (k.hasOnly(['appTheme']) && (d.appTheme == '' || (d.appTheme in appThemeIds() && d.appTheme in inv)))
+        || (k.hasOnly(['nameColor']) && (d.nameColor == '' || (d.nameColor in nameColorInv() && nameColorInv()[d.nameColor] in inv)))
+        || (k.hasOnly(['aura']) && (d.aura == '' || (d.aura in auraInv() && auraInv()[d.aura] in inv)))
+        || (k.hasOnly(['sfxPack']) && (d.sfxPack == '' || d.sfxPack == 'default' || (d.sfxPack in sfxIds() && ('sfx_' + d.sfxPack) in inv)));
+    }
+    // ===== KINH TẾ TRỰC TIẾP TỪ CLIENT (Spark, không Cloud Functions). Giá khớp functions/lib/catalog.js + src/config/gameData.js (test: tests/rulesCatalog.test.mjs) =====
+    function buffHours() { return { 'linh_tu_phu': 24, 'danh_vong_phu': 24, 'thien_dao_lenh': 24, 'tay_tuy_dan': 48 }; }
+    function rankLevel() { return { 'refining': 1, 'foundation': 2, 'goldencore': 3, 'nascent': 4, 'divine': 5, 'greatsage': 6, 'immortal': 7, 'tiende': 8, 'daoto': 9, 'sangthe': 10 }; }
+    function rankPrice() { return { 'refining': 0, 'foundation': 500, 'goldencore': 2000, 'nascent': 5000, 'divine': 10000, 'greatsage': 25000, 'immortal': 50000, 'tiende': 100000, 'daoto': 250000, 'sangthe': 500000 }; }
+    function rankReqFame() { return { 'refining': 0, 'foundation': 0, 'goldencore': 0, 'nascent': 0, 'divine': 1000, 'greatsage': 3000, 'immortal': 10000, 'tiende': 25000, 'daoto': 50000, 'sangthe': 100000 }; }
+
+        function vnYesterday() {
+      let t = request.time + duration.value(7, 'h') - duration.value(1, 'd');
+      return string(t.year()) + '-' + (t.month() < 10 ? '0' : '') + string(t.month()) + '-' + (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+    function nowMs() { return request.time.toMillis(); }
+
+    // Số bản sao của x trong danh sách l (removeAll loại mọi bản sao x)
+    function invCnt(l, x) { return l.size() - l.removeAll([x]).size(); }
+    function sameStackable(oi, ni, id, x) { return invCnt(ni, x) == invCnt(oi, x) - (id == x ? 1 : 0); }
+    // Tiêu thụ đúng 1 bản của id: các đồ chồng được khác không đổi số lượng, không thêm đồ lạ (ni phải là tập con của oi)
+    function consumeOk(id) {
+      let oi = resource.data.get('inventory', []); let ni = request.resource.data.get('inventory', []);
+      return invCnt(oi, id) >= 1 && oi.hasAll(ni)
+        && sameStackable(oi, ni, id, 'linh_tu_phu') && sameStackable(oi, ni, id, 'danh_vong_phu') && sameStackable(oi, ni, id, 'thien_dao_lenh')
+        && sameStackable(oi, ni, id, 'tay_tuy_dan') && sameStackable(oi, ni, id, 'x2_card');
+    }
+
+    // ----- KÍCH HOẠT BÙA (tiêu 1 bùa trong túi, đặt hạn; dung sai đồng hồ máy khách 5 phút) -----
+    function buffActivated(id) {
+      let o = resource.data; let d = request.resource.data; let ob = o.get('buffs', {}); let cur = ob.get(id, 0);
+      let base = cur > nowMs() ? cur : nowMs(); let want = base + buffHours()[id] * 3600000; let cap = nowMs() + 172800000;
+      return d.buffs.diff(ob).affectedKeys().hasOnly([id]) && d.buffs[id] > nowMs() - 300000
+        && d.buffs[id] <= (want < cap ? want : cap) + 300000 && cur - nowMs() < 172800000 && consumeOk(id);
+    }
+    function ownerActivate() {
+      let k = changedKeys(); let d = request.resource.data; let o = resource.data;
+      return (k.hasOnly(['inventory', 'x2BoostExpiresAt']) && k.hasAll(['inventory', 'x2BoostExpiresAt']) && consumeOk('x2_card')
+              && o.get('x2BoostExpiresAt', 0) <= nowMs() && d.x2BoostExpiresAt > nowMs() - 300000 && d.x2BoostExpiresAt <= nowMs() + 7500000)
+        || (k.hasOnly(['inventory', 'buffs']) && k.hasAll(['inventory', 'buffs'])
+            && (buffActivated('linh_tu_phu') || buffActivated('danh_vong_phu') || buffActivated('thien_dao_lenh') || buffActivated('tay_tuy_dan')));
+    }
+
+    // ----- ĐỘT PHÁ CẢNH GIỚI (tuần tự; trừ Linh Thạch = giá; Danh Vọng = -reqFame + 100 như công thức cũ) -----
+    function ownerRank() {
+      let k = changedKeys(); let d = request.resource.data; let o = resource.data; let id = d.get('rank', '');
+      return k.hasOnly(['rank', 'spirit', 'fame']) && k.hasAll(['rank', 'spirit'])
+        && rankLevel().get(id, 0) == rankLevel().get(o.get('rank', 'refining'), 1) + 1
+        && o.get('spirit', 0) >= rankPrice()[id] && o.get('fame', 0) >= rankReqFame()[id]
+        && d.spirit == o.get('spirit', 0) - rankPrice()[id]
+        && d.get('fame', 0) == o.get('fame', 0) - rankReqFame()[id] + 100;
+    }
+
+    // ----- THƯỞNG HỌC + ĐIỂM MÙA (BXH) + CHUỖI: chỉ TĂNG, trong trần/ngày VN (users/{uid}/rewardState/daily = {date, spirit, fame, season, exam}, ghi CÙNG transaction) -----
+    function rwPath(uid) { return /databases/$(database)/documents/users/$(uid)/rewardState/daily; }
+    function streakOk() {
+      let k = changedKeys(); let d = request.resource.data; let o = resource.data;
+      let dles = d.get('seasonLessons', 0) - o.get('seasonLessons', 0);
+      let ol = o.get('lastPlayedDate', ''); let oc = o.get('streakCount', 0); let pend = o.get('streakRestorePending', false) == true;
+      let expected = pend ? oc + 1 : (ol == vnToday() ? oc : (ol == vnYesterday() ? oc + 1 : 1));
+      return dles == 0
+        ? !k.hasAny(['streakCount', 'lastPlayedDate', 'streakRestorePending'])
+        : (d.get('lastPlayedDate', '') == vnToday() && d.get('streakCount', 0) == expected
+           && (pend ? !d.keys().hasAny(['streakRestorePending']) : !k.hasAny(['streakRestorePending'])));
+    }
+    function foxScoreShape() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['name', 'score', 'updatedAt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 40
+        && d.score is int && d.score >= 0 && d.score <= 1000000
+        && d.updatedAt == request.time;
+    }
+    function foxSaveShape() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['save', 'stats', 'best', 'updatedAt'])
+        && d.save is string && d.save.size() <= 60000 && d.stats is string && d.stats.size() <= 8000
+        && d.best is int && d.best >= 0 && d.best <= 1000000 && d.updatedAt == request.time;
+    }
+    // ===== GHI TRỰC TIẾP (thay Cloud Functions): đặt tên lần đầu, đổi tên, gacha, mã quà =====
+    function validName(n) { return n is string && n.matches('[a-z0-9]{3,30}'); }
+    function nameClaimed(n) { return getAfter(/databases/$(database)/documents/usernames/$(n)).data.uid == request.auth.uid; }
+    // Đặt tên lần đầu MIỄN PHÍ, đúng 1 lần: nameSetup false -> true (name rỗng = giữ tên gợi ý)
+    function ownerSetName() {
+      let d = request.resource.data; let k = changedKeys();
+      return resource.data.get('nameSetup', false) != true && d.get('nameSetup', false) == true
+        && (k.hasOnly(['nameSetup']) || (k.hasOnly(['name', 'nameSetup']) && validName(d.name) && nameClaimed(d.name)));
+    }
+    // Đổi tên tốn đúng 1000 Linh Thạch + 100 Danh Vọng, tên mới phải được chiếm trong usernames
+    function ownerRename() {
+      let d = request.resource.data; let o = resource.data;
+      return changedKeys().hasOnly(['name', 'spirit', 'fame']) && validName(d.name) && d.name != o.get('name', '')
+        && o.get('spirit', 0) >= 1000 && o.get('fame', 0) >= 100 && d.spirit == o.get('spirit', 0) - 1000 && d.fame == o.get('fame', 0) - 100 && nameClaimed(d.name);
+    }
+    // Gacha 200 LT: chỉ 4 kết cục hợp lệ (khớp functions/lib/economy.js gachaOutcome)
+    function ownerGacha() {
+      let d = request.resource.data; let o = resource.data; let k = changedKeys();
+      let ds = d.get('spirit', 0) - o.get('spirit', 0);
+      let inv0 = o.get('inventory', []); let inv1 = d.get('inventory', []);
+      return k.hasAny(['spirit']) && k.hasOnly(['spirit', 'fame', 'inventory']) && o.get('spirit', 0) >= 200 && d.spirit >= 0
+        && ((k.hasOnly(['spirit']) && (ds == -150 || ds == 100 || ds == 1300))
+          || (k.hasOnly(['spirit', 'fame']) && ds == -200 && d.get('fame', 0) - o.get('fame', 0) == 80)
+          || (k.hasOnly(['spirit', 'inventory']) && ds == -200 && inv1.size() == inv0.size() + 1 && inv1[inv0.size()] == 'x2_card' && !('x2_card' in inv0)));
+    }
+    // Mã quà: thêm đúng 1 mã mới vào usedCodes, cộng đúng giá trị mã, đồng thời giftCodes.uses +1 (xem match /giftCodes)
+    function giftOk(code, ds, df) {
+      let p = /databases/$(database)/documents/giftCodes/$(code);
+      let g = get(p).data;
+      return g.get('disabled', false) != true && (g.get('expiresAt', 0) == 0 || g.expiresAt > nowMs())
+        && (g.get('maxUses', null) == null || g.get('uses', 0) < g.maxUses)
+        && ds == g.get('s', 0) && df == g.get('f', 0) && getAfter(p).data.get('uses', 0) == g.get('uses', 0) + 1;
+    }
+    function ownerRedeem() {
+      let d = request.resource.data; let o = resource.data;
+      let u0 = o.get('usedCodes', []); let u1 = d.get('usedCodes', []);
+      return changedKeys().hasAll(['usedCodes']) && changedKeys().hasOnly(['spirit', 'fame', 'usedCodes']) && u1.size() == u0.size() + 1
+        && u1[u0.size()] is string && !(u1[u0.size()] in u0) && u1.hasAll(u0)
+        && giftOk(u1[u0.size()], d.get('spirit', 0) - o.get('spirit', 0), d.get('fame', 0) - o.get('fame', 0));
+    }
+    function rewardBefore(u) {
+      let od = exists(rwPath(u)) ? get(rwPath(u)).data : {};
+      return od.get('date', '') == vnToday() ? od : {};
+    }
+    // ===== Tông Môn ghi trực tiếp (không qua Cloud Functions) =====
+    // Chi tiêu Linh Thạch cho tông môn (lập bang/rời bang phạt/trang hoàng): chỉ được TRỪ spirit (tối đa 5000 mỗi lần), không bao giờ cộng.
+    // Thông báo tạo trực tiếp từ máy khách: phải có SỰ KIỆN THẬT (đã theo dõi / đã thích bài của người nhận) và id chống trùng theo người gây ra sự kiện.
+    function validNotif(nid, uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['type', 'group', 'title', 'body', 'data', 'read', 'createdAt']) && d.read == false && d.createdAt == request.time && d.group == 'community'
+        && d.title is string && d.title.size() <= 120 && d.body is string && d.body.size() <= 240 && d.data.actorUid == request.auth.uid
+        && ((d.type == 'follow' && nid == 'follow__' + request.auth.uid && exists(/databases/$(database)/documents/users/$(uid)/followers/$(request.auth.uid)))
+          || (d.type == 'like' && nid == 'like__' + d.data.postId + '__' + request.auth.uid
+              && exists(/databases/$(database)/documents/community/$(d.data.postId)/likes/$(request.auth.uid))
+              && get(/databases/$(database)/documents/community/$(d.data.postId)).data.authorUid == uid)
+          || (d.type == 'report' && nid == 'report__' + request.auth.uid && exists(/databases/$(database)/documents/reports/$(request.auth.uid + '__user__' + uid))));
+    }
+    function ownerGuildPay() {
+      let ds = request.resource.data.get('spirit', 0) - resource.data.get('spirit', 0);
+      return changedKeys().hasAny(['spirit']) && changedKeys().hasOnly(['spirit', 'guild']) && ds < 0 && ds >= -5000 && request.resource.data.spirit >= 0;
+    }
+    function guildPathOf(o) { return /databases/$(database)/documents/guilds/$(o.get('guild', '_')); }
+    // Bang Chủ đổi Công Trạng lấy quà: guild.exp phải GIẢM đúng giá (cùng giao dịch) và phần nhận khớp bảng GUILD_OFFERS
+    function ownerGuildExchange() {
+      let d = request.resource.data; let o = resource.data; let gp = guildPathOf(o);
+      let spent = get(gp).data.get('exp', 0) - getAfter(gp).data.get('exp', 0);
+      let ds = d.get('spirit', 0) - o.get('spirit', 0); let dinv = d.get('inventory', []).size() - o.get('inventory', []).size();
+      return changedKeys().hasOnly(['spirit', 'inventory']) && d.get('spirit', 0) >= 0
+        && (get(gp).data.leader == request.auth.uid || get(gp).data.leader == o.get('name', '-'))
+        && ((spent == 2000 && ds == 5000 && dinv == 0) || (spent == 1000 && ds == 0 && dinv == 2)
+            || ((spent == 5000 || spent == 10000) && ((ds == 0 && dinv == 1) || (ds == 2000 && dinv == 0))));
+    }
+    // Nhận thưởng mùa: cộng ĐÚNG s/f của mình trong seasonResults/{seasonClaimed} (0 nếu không có trong bảng), reset điểm mùa, key phải mới hơn lần nhận trước
+    function ownerSeasonClaim() {
+      let d = request.resource.data; let o = resource.data;
+      let r = get(/databases/$(database)/documents/seasonResults/$(string(int(d.get('seasonClaimed', 0))))).data.r.get(request.auth.uid, {'s': 0, 'f': 0, 'k': 0});
+      return changedKeys().hasAny(['seasonClaimed']) && changedKeys().hasOnly(['spirit', 'fame', 'seasonScore', 'seasonLessons', 'seasonClaimed'])
+        && d.seasonClaimed > o.get('seasonClaimed', 0)
+        && d.get('seasonScore', 0) == 0 && d.get('seasonLessons', 0) == 0
+        && d.get('spirit', 0) - o.get('spirit', 0) == r.s && d.get('fame', 0) - o.get('fame', 0) == r.get('f', 0);
+    }
+    // Thẻ Vô Cực: vượt cấp 100 mỗi cấp nhận 10–50 Linh Thạch HOẶC Danh Vọng, cùng batch với studyPass.over +1
+    // Mùa mới (season khác bản cũ) => so với hồ sơ RỖNG: xp/claimed/over phải bắt đầu lại từ ≤120/0/0
+    function passOk(o0) {
+      let d = request.resource.data; let lv = math.floor(d.get('xp', 0) / 100);
+      let o = o0.get('season', '') == d.get('season', '') ? o0 : {};
+      return d.keys().hasOnly(['xp', 'claimed', 'over', 'decor', 'equip', 'season', 'updatedAt']) && d.updatedAt == request.time
+        && d.season is string && d.season.size() <= 8
+        && d.get('xp', 0) is int && d.get('xp', 0) >= o.get('xp', 0) && d.get('xp', 0) - o.get('xp', 0) <= 120
+        && d.get('claimed', 0) is int && d.get('claimed', 0) >= o.get('claimed', 0) && d.get('claimed', 0) <= 100 && d.get('claimed', 0) <= lv
+        && d.get('over', 0) is int && d.get('over', 0) >= o.get('over', 0) && d.get('over', 0) - o.get('over', 0) <= 1 && d.get('over', 0) <= lv - 100 + (lv < 100 ? 100 - lv : 0)
+        && d.get('decor', []).size() <= 100 && (!('equip' in d) || (d.equip is string && d.equip.size() <= 6));
+    }
+    // Thẻ Vô Cực: vượt cấp 100 mỗi cấp nhận 10–50 Linh Thạch HOẶC Danh Vọng, cùng batch với studyPass.over +1
+    function passOk(o) {
+      let d = request.resource.data; let lv = math.floor(d.get('xp', 0) / 100);
+      return d.keys().hasOnly(['xp', 'claimed', 'over', 'decor', 'equip', 'updatedAt']) && d.updatedAt == request.time
+        && d.get('xp', 0) is int && d.get('xp', 0) >= o.get('xp', 0) && d.get('xp', 0) - o.get('xp', 0) <= 120
+        && d.get('claimed', 0) is int && d.get('claimed', 0) >= o.get('claimed', 0) && d.get('claimed', 0) <= 100 && d.get('claimed', 0) <= lv
+        && d.get('over', 0) is int && d.get('over', 0) >= o.get('over', 0) && d.get('over', 0) - o.get('over', 0) <= 1 && d.get('over', 0) <= lv - 100 + (lv < 100 ? 100 - lv : 0)
+        && d.get('decor', []).size() <= 40 && (!('equip' in d) || (d.equip is string && d.equip.size() <= 6));
+    }
+    // Thẻ Vô Cực cấp 100: thêm đúng 3 vật phẩm độc quyền, cùng batch với studyPass.claimed = 100 (chỉ 1 lần)
+    function ownerPassFinale() {
+      let o = resource.data; let d = request.resource.data; let p = /databases/$(database)/documents/studyPass/$(request.auth.uid);
+      let inv0 = o.get('inventory', []); let inv1 = d.get('inventory', []);
+      return changedKeys().hasOnly(['inventory']) && inv1 is list && inv1.size() == inv0.size() + 3 && inv1[0:inv0.size()] == inv0
+        && inv1[inv0.size():inv1.size()].hasAll(['vocuc', 'theme-vocuc', 'sfx_vocucam']) && !('vocuc' in inv0)
+        && existsAfter(p) && getAfter(p).data.get('claimed', 0) == 100 && (!exists(p) || get(p).data.get('season', '') != getAfter(p).data.get('season', '') || get(p).data.get('claimed', 0) < 100);
+    }
+    function ownerPassBonus() {
+      let d = request.resource.data; let o = resource.data; let p = /databases/$(database)/documents/studyPass/$(request.auth.uid);
+      let ds = d.get('spirit', 0) - o.get('spirit', 0); let df = d.get('fame', 0) - o.get('fame', 0);
+      return changedKeys().hasOnly(['spirit', 'fame']) && ds >= 0 && df >= 0
+        && ((ds >= 10 && ds <= 50 && df == 0) || (df >= 10 && df <= 50 && ds == 0))
+        && existsAfter(p) && getAfter(p).data.get('over', 0) == (exists(p) && get(p).data.get('season', '') == getAfter(p).data.get('season', '') ? get(p).data.get('over', 0) : 0) + 1;
+    }
+    function ownerReward() {
+      let d = request.resource.data; let o = resource.data;
+      let ob = rewardBefore(request.auth.uid);                                        // bộ đếm trước giao dịch (hàm riêng: Rules giới hạn 10 biến let/hàm)
+      let dr = getAfter(rwPath(request.auth.uid)).data;                                              // bộ đếm sau giao dịch (cùng lô/transaction)
+      let ds = d.get('spirit', 0) - o.get('spirit', 0); let df = d.get('fame', 0) - o.get('fame', 0);
+      let dsea = d.get('seasonScore', 0) - o.get('seasonScore', 0); let dles = d.get('seasonLessons', 0) - o.get('seasonLessons', 0);
+      let dex = d.get('examPathDailyScore', 0) - o.get('examPathDailyScore', 0);
+      return changedKeys().hasOnly(['spirit', 'fame', 'seasonScore', 'seasonLessons', 'streakCount', 'lastPlayedDate', 'streakRestorePending', 'examPathDailyScore'])
+        && ds >= 0 && df >= 0 && dsea >= 0 && dsea <= 400 && dles >= 0 && dles <= 1 && dex >= 0 && dex <= 600
+        && (ds > 0 || df > 0 || dsea > 0 || dles > 0 || dex > 0)
+        && existsAfter(rwPath(request.auth.uid)) && dr.date == vnToday()
+        && dr.spirit == ob.get('spirit', 0) + ds && dr.fame == ob.get('fame', 0) + df
+        && dr.season == ob.get('season', 0) + dsea
+        && math.abs(dr.exam - (ob.get('exam', 0) + dex)) < 0.001
+        && streakOk();
+    }
+
+    // ----- KHÔI PHỤC CHUỖI ĐIỂM DANH (chỉ khi chuỗi thật sự đã đứt: lastPlayedDate không phải hôm nay/hôm qua) -----
+    function streakBroken(o) {
+      let ol = o.get('lastPlayedDate', '');
+      return ol != '' && o.get('streakCount', 0) > 0 && o.get('streakRestorePending', false) != true && ol != vnToday() && ol != vnYesterday();
+    }
+    function ownerRestoreStreak() {
+      let k = changedKeys(); let d = request.resource.data; let o = resource.data; let old = o.get('streakCount', 0);
+      let cs = old * 20 < 2000 ? old * 20 : 2000; let cf = old * 5 < 500 ? old * 5 : 500;
+      return streakBroken(o) && (
+        (k.hasOnly(['streakRestorePending']) && d.streakRestorePending == true)
+        || (k.hasOnly(['streakCount']) && d.streakCount == 0)
+        || (k.hasOnly(['spirit', 'lastPlayedDate']) && d.lastPlayedDate == vnYesterday() && d.spirit >= 0 && d.spirit == o.get('spirit', 0) - cs)
+        || (k.hasOnly(['fame', 'lastPlayedDate']) && d.lastPlayedDate == vnYesterday() && d.fame >= 0 && d.fame == o.get('fame', 0) - cf)
+        || (k.hasOnly(['buffs', 'lastPlayedDate']) && d.lastPlayedDate == vnYesterday() && o.get('buffs', {}).get('tay_tuy_dan', 0) > nowMs()
+            && d.buffs.diff(o.get('buffs', {})).affectedKeys().hasOnly(['tay_tuy_dan']) && d.buffs.tay_tuy_dan == 0));
+    }
+
+
+    // Giá trị khởi điểm của hồ sơ mới (không ai được tự tạo hồ sơ giàu)
+    function startingProfile() {
+      let d = request.resource.data;
+      return d.get('spirit', 0) <= 500 && d.get('fame', 0) <= 100 && d.get('inventory', []).size() == 0 && d.get('rank', 'refining') == 'refining'
+        && d.get('seasonScore', 0) == 0 && d.get('seasonLessons', 0) == 0 && d.get('streakCount', 0) == 0
+        && !d.keys().hasAny(['buffs', 'x2BoostExpiresAt', 'usedCodes', 'dailyPurchases', 'examPathTitles', 'frame', 'nameFrame', 'nameColor', 'aura', 'appTheme', 'sfxPack']);
+    }
+
+    // ===== users/{uid} =====
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid) && startingProfile();
+      allow delete: if false; // xoá hồ sơ chỉ qua Cloud Function deleteAccount (xoá rồi tạo lại sẽ reset usedCodes = lách mã quà)
+
+      allow update: if
+        // Chủ tài khoản: sửa hồ sơ NHƯNG không chạm trường kinh tế/quyền lợi (xem protectedKeys)
+        (isOwner(uid) && !changedKeys().hasAny(protectedKeys()))
+        // Chủ tài khoản: MUA vật phẩm (chi tiêu hợp lệ) hoặc TRANG BỊ vật phẩm đã sở hữu
+        || (isOwner(uid) && ownerPurchase())
+        || (isOwner(uid) && ownerEquip())
+        || (isOwner(uid) && ownerActivate())
+        || (isOwner(uid) && ownerRank())
+        || (isOwner(uid) && ownerReward())
+        || (isOwner(uid) && ownerRestoreStreak())
+        || (isOwner(uid) && ownerSetName())
+        || (isOwner(uid) && ownerRename())
+        || (isOwner(uid) && ownerGacha())
+        || (isOwner(uid) && ownerRedeem())
+        || (isOwner(uid) && ownerGuildPay())
+        || (isOwner(uid) && ownerGuildExchange())
+        || (isOwner(uid) && ownerSeasonClaim())
+        || (isOwner(uid) && ownerPassBonus())
+        || (isOwner(uid) && ownerPassFinale())
+        // Tự chữa hồ sơ RỖNG (chưa có name) về giá trị khởi điểm (useRealtimeSync)
+        || (isOwner(uid) && !('name' in resource.data) && startingProfile())
+        // Gửi lời mời kết bạn / tông môn: chỉ được THÊM vào danh sách requests của người khác
+        || (signedIn() && changedKeys().hasOnly(['requests'])
+            && newList('requests').size() >= oldList('requests').size())
+        // Kết bạn hai chiều: chỉ được thêm đúng UID của chính mình vào friends
+        || (signedIn() && changedKeys().hasOnly(['friends'])
+            && newList('friends').size() <= oldList('friends').size() + 1
+            && newList('friends').hasAny([request.auth.uid]))
+        // Trục xuất khỏi tông môn: chỉ được đặt guild = null
+        || (signedIn() && changedKeys().hasOnly(['guild'])
+            && request.resource.data.guild == null)
+        // (ĐÃ BỎ nhánh cho bất kỳ ai tăng spirit/fame: thưởng chỉ do Cloud Functions/Admin SDK cộng)
+        // Đặt lại điểm mùa / điểm Đạo Lộ trong ngày của CHÍNH MÌNH: chỉ được về 0 (trước đây BẤT KỲ ai đăng nhập cũng reset được điểm của người khác — đã siết)
+        || (isOwner(uid) && changedKeys().hasOnly(['seasonScore'])
+            && request.resource.data.seasonScore == 0)
+        || (isOwner(uid) && changedKeys().hasOnly(['seasonScore', 'seasonLessons'])
+            && request.resource.data.get('seasonScore', 0) == 0
+            && request.resource.data.get('seasonLessons', 0) == 0)
+        || (isOwner(uid) && changedKeys().hasOnly(['examPathDailyScore'])
+            && request.resource.data.examPathDailyScore == 0);
+        // (ĐÃ BỎ nhánh cho bất kỳ ai ghi examPathTitles: danh hiệu Đạo Lộ chỉ do Cloud Functions/Admin SDK trao)
+
+      // Khoá Gemini API riêng: chỉ chủ tài khoản
+      match /private/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // Dữ liệu ôn từ vựng (SRS): chỉ chủ tài khoản
+      match /srs/{docId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      // ---- Người theo dõi: users/{uid}/followers/{followerUid}. Mỗi người chỉ tạo/xoá bản ghi của CHÍNH MÌNH ----
+      match /followers/{fid} {
+        allow get: if signedIn();
+        allow list: if signedIn() && request.query.limit <= 500;
+        allow create: if isOwner(fid) && uid != fid
+          && (!exists(/databases/$(database)/documents/publicPrefs/$(uid)) || get(/databases/$(database)/documents/publicPrefs/$(uid)).data.get('allowFollow', true) == true) // người nhận tắt "cho phép theo dõi" -> không theo dõi mới được
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is number;
+        allow update: if false;
+        allow delete: if isOwner(fid);
+      }
+
+      // ---- Cá nhân hoá REV13: users/{uid}/preferences/{notifications|personal}. Chỉ chính chủ đọc/ghi; kiểm tra khoá + kiểu giá trị ----
+      match /preferences/notifications {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['enabled', 'inApp', 'push', 'mode', 'groups', 'quiet', 'updatedAt'])
+          && request.resource.data.get('updatedAt', 0) is number
+          && request.resource.data.enabled is bool && request.resource.data.inApp is bool && request.resource.data.push is bool
+          && request.resource.data.mode in ['instant', 'smart', 'digest']
+          && request.resource.data.groups is map && request.resource.data.groups.size() <= 12
+          && request.resource.data.quiet is map && request.resource.data.quiet.size() <= 8;
+        allow delete: if false;
+      }
+      match /preferences/personal {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['learning', 'ui', 'privacy', 'updatedAt'])
+          && request.resource.data.get('updatedAt', 0) is number
+          && request.resource.data.learning is map && request.resource.data.ui is map && request.resource.data.privacy is map;
+        allow delete: if false;
+      }
+      // ---- Thông báo trong app REV13: CHỈ Cloud Functions tạo (Admin SDK bỏ qua rules). Chủ tài khoản đọc, đánh dấu đã đọc (chỉ field read), xoá ----
+      // ---- Nhật ký giao dịch users/{uid}/ledger/{requestId}: CREATE-ONLY, dùng làm khóa idempotent (cùng requestId => app trả kết quả cũ, không trừ tiền lần 2) ----
+      match /ledger/{rid} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && rid.matches('^[A-Za-z0-9_-]{8,64}$')
+          && request.resource.data.keys().hasOnly(['type', 'detail', 'at'])
+          && request.resource.data.type in ['purchase', 'activate', 'rank', 'quiz', 'videoQuiz', 'srs', 'restoreStreak']
+          && request.resource.data.detail is map && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+      // ---- Bộ đếm trần thưởng/ngày VN: users/{uid}/rewardState/daily. Chỉ TĂNG trong cùng ngày, không vượt trần; ownerReward (users/{uid}) buộc độ tăng của spirit/fame/điểm mùa bằng đúng độ tăng bộ đếm ----
+      match /rewardState/{id} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && id == 'daily'
+          && request.resource.data.keys().hasOnly(['date', 'spirit', 'fame', 'season', 'exam'])
+          && request.resource.data.keys().hasAll(['date', 'spirit', 'fame', 'season', 'exam'])
+          && request.resource.data.date == vnToday()
+          && request.resource.data.spirit is number && request.resource.data.spirit >= 0 && request.resource.data.spirit <= 30000
+          && request.resource.data.fame is number && request.resource.data.fame >= 0 && request.resource.data.fame <= 1500
+          && request.resource.data.season is number && request.resource.data.season >= 0 && request.resource.data.season <= 1500
+          && request.resource.data.exam is number && request.resource.data.exam >= 0 && request.resource.data.exam <= 1200
+          && (!exists(/databases/$(database)/documents/users/$(uid)/rewardState/daily) || resource.data.get('date', '') != vnToday()
+              || (request.resource.data.spirit >= resource.data.spirit && request.resource.data.fame >= resource.data.fame
+                  && request.resource.data.season >= resource.data.season && request.resource.data.exam >= resource.data.exam));
+        allow delete: if false;
+      }
+      // ---- Đã nhận thưởng lưu video theo link: users/{uid}/claims/{key}, CREATE-ONLY ----
+      match /claims/{key} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) && key.matches('^v[a-f0-9]{3,40}$')
+          && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at is number;
+        allow update, delete: if false;
+      }
+      // ---- Thiết bị nhận thông báo đẩy REV13: users/{uid}/devices/{deviceId}. Token FCM là bí mật của chủ tài khoản: chỉ chủ đọc/ghi ----
+      match /devices/{did} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && did.matches('^[a-z0-9]{16,40}$')
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'ua', 'active', 'createdAt', 'updatedAt'])
+          && request.resource.data.token is string && request.resource.data.token.size() > 20 && request.resource.data.token.size() <= 4096
+          && request.resource.data.platform == 'web' && request.resource.data.active is bool
+          && request.resource.data.ua is string && request.resource.data.ua.size() <= 60;
+      }
+
+      match /notifications/{nid} {
+        allow get: if isOwner(uid);
+        allow list: if isOwner(uid) && request.query.limit <= 100;
+        allow create: if signedIn() && request.auth.uid != uid && validNotif(nid, uid);
+        allow update: if isOwner(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) && request.resource.data.read is bool;
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // ===== guilds/{id} (Tông Môn) =====
+    match /guilds/{gid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.leader == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.leader == request.auth.uid
+        || changedKeys().hasOnly(['members', 'exp'])
+      );
+      allow delete: if signedIn() && (
+        resource.data.leader == request.auth.uid
+        || resource.data.get('members', []).size() == 0
+      );
+    }
+
+    // ===== quizShares/{code} (Mã Bí Tịch ngắn 8 ký tự) =====
+    match /quizShares/{code} {
+      // Bí Tịch bị quản trị viên ẩn thì máy chủ từ chối trả về (kiểm duyệt có hiệu lực thật, không chỉ ở giao diện)
+      allow get: if signedIn() && !isHidden('quiz__' + code);
+      allow list: if false;
+      // QUIZ ENGINE V2: câu hỏi có thể là single | truefalse | short | essay (+ multi/numeric cũ) và mang thêm sectionId, rubric,
+      // acceptedAnswers... Quy tắc KHÔNG liệt kê từng loại/trường (Firestore Rules không duyệt được từng phần tử của danh sách, và
+      // liệt kê sẽ làm hỏng Bí Tịch cũ/máy khách cũ); việc kiểm tra cấu trúc từng câu do máy khách làm (validateQuestionV2).
+      // Ở đây chỉ chặn dữ liệu sai hình dạng: tiêu đề là chuỗi ngắn, d là danh sách 1..500 câu (tài liệu vẫn bị giới hạn 1 MiB).
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['t', 'd', 'owner', 'createdAt'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.t is string && request.resource.data.t.size() <= 300
+        && request.resource.data.d is list && request.resource.data.d.size() >= 1 && request.resource.data.d.size() <= 500
+        && request.resource.data.createdAt is number;
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.owner == request.auth.uid || isAdmin());
+    }
+
+    // ===== publicPrefs/{uid}: 3 cờ riêng tư CÔNG KHAI (Cá nhân hóa → Quyền riêng tư). Chủ ghi; đăng nhập là đọc được =====
+    match /publicPrefs/{uid} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(['showActivity', 'showStats', 'allowFollow'])
+        && request.resource.data.showActivity is bool && request.resource.data.showStats is bool && request.resource.data.allowFollow is bool;
+      allow delete: if isOwner(uid);
+    }
+
+    // ===== usernames/{name}: giữ tên duy nhất. Ai đăng nhập cũng đọc; chỉ chiếm tên CHƯA ai dùng cho chính mình; chỉ chủ nhả tên =====
+    match /usernames/{name} {
+      allow read: if signedIn();
+      allow create: if signedIn() && name.matches('[a-z0-9]{3,30}') && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ===== giftCodes/{code}: đọc từng mã (không liệt kê); chỉ tăng uses +1 khi chính người đó vừa thêm mã vào usedCodes =====
+    match /giftCodes/{code} {
+      allow get: if signedIn();
+      allow list, create, delete: if false;
+      allow update: if signedIn() && changedKeys().hasOnly(['uses']) && request.resource.data.get('uses', 0) == resource.data.get('uses', 0) + 1
+        && !(code in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('usedCodes', []))
+        && code in getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('usedCodes', []);
+    }
+
+    // ===== foxRunnerScores/{uid}: điểm CAO NHẤT Fox Runner + tên hiển thị. Đăng nhập là đọc được (BXH); chỉ chủ ghi, điểm không giảm =====
+    match /foxRunnerScores/{uid} {
+      allow get, list: if signedIn();
+      allow create: if isOwner(uid) && foxScoreShape() && request.resource.data.score > 0;
+      allow update: if isOwner(uid) && foxScoreShape() && request.resource.data.score > resource.data.score;
+      allow delete: if false;
+    }
+
+    // ===== foxRunnerSaves/{uid}: dữ liệu game (ví, trang bị, thống kê) theo TÀI KHOẢN. Chỉ chủ đọc/ghi =====
+    match /foxRunnerSaves/{uid} {
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid) && foxSaveShape();
+      allow delete: if false;
+    }
+
+    // ===== matchBest/{uid}: kỷ lục Lật Thẻ Ghép Nghĩa theo TÀI KHOẢN (easy/mid/hard). Chỉ chủ đọc/ghi =====
+    match /studyPass/{uid} {
+      allow get: if isOwner(uid);
+      allow create: if isOwner(uid) && passOk({});
+      allow update: if isOwner(uid) && passOk(resource.data);
+      allow delete: if false;
+    }
+    match /matchBest/{uid} {
+      allow get: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['easy', 'mid', 'hard', 'coins', 'hints', 'removes', 'wt', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (!('easy' in request.resource.data) || (request.resource.data.easy is int && request.resource.data.easy >= 0 && request.resource.data.easy <= 100000))
+        && (!('mid' in request.resource.data) || (request.resource.data.mid is int && request.resource.data.mid >= 0 && request.resource.data.mid <= 100000))
+        && (!('hard' in request.resource.data) || (request.resource.data.hard is int && request.resource.data.hard >= 0 && request.resource.data.hard <= 100000))
+        && (!('coins' in request.resource.data) || (request.resource.data.coins is int && request.resource.data.coins >= 0 && request.resource.data.coins <= 1000000))
+        && (!('hints' in request.resource.data) || (request.resource.data.hints is int && request.resource.data.hints >= 0 && request.resource.data.hints <= 999))
+        && (!('removes' in request.resource.data) || (request.resource.data.removes is int && request.resource.data.removes >= 0 && request.resource.data.removes <= 999))
+        && (!('wt' in request.resource.data) || request.resource.data.wt is number);
+      allow delete: if false;
+    }
+
+    // ===== pushQueue: hàng đợi đẩy thông báo, CHỈ Cloud Functions (Admin SDK) đọc/ghi =====
+    match /pushQueue/{id} { allow read, write: if false; }
+
+    // ===== deckShares/{code} (chia sẻ BỘ THẺ TỪ VỰNG bằng mã 8 ký tự; chỉ nội dung thẻ, không kèm tiến độ học) =====
+    match /deckShares/{code} {
+      allow get: if signedIn() && !isHidden('deck__' + code);
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['n', 'l', 'm', 'd', 'owner', 'createdAt'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.n is string && request.resource.data.n.size() <= 80
+        && request.resource.data.l is string && request.resource.data.l.size() <= 40
+        && request.resource.data.m in ['WORD', 'MEANING', 'BOTH']
+        && request.resource.data.d is list && request.resource.data.d.size() >= 1 && request.resource.data.d.size() <= 500
+        && request.resource.data.createdAt is number;
+      allow update: if false;
+      allow delete: if signedIn() && (resource.data.owner == request.auth.uid || isAdmin());
+    }
+
+    // ===== community/{id} (Cộng đồng: đăng MÃ chia sẻ Bí Tịch/Video, không chứa nội dung bài học) =====
+    match /community/{id} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 100;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['type', 'code', 'title', 'desc', 'subject', 'count', 'authorUid', 'authorName', 'likes', 'createdAt'])
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.type in ['quiz', 'video', 'deck']
+        && id == request.resource.data.type + '__' + request.resource.data.code
+        && request.resource.data.code is string && request.resource.data.code.size() >= 8 && request.resource.data.code.size() <= 12
+        && request.resource.data.title is string && request.resource.data.title.size() >= 3 && request.resource.data.title.size() <= 80
+        && request.resource.data.desc is string && request.resource.data.desc.size() <= 200
+        && request.resource.data.subject is string && request.resource.data.subject.size() <= 20
+        && request.resource.data.count is number && request.resource.data.count >= 0 && request.resource.data.count <= 999
+        && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 30
+        && request.resource.data.likes == 0
+        && request.resource.data.createdAt is number
+        && ((request.resource.data.type == 'quiz' && exists(/databases/$(database)/documents/quizShares/$(request.resource.data.code)))
+            || (request.resource.data.type == 'video' && exists(/databases/$(database)/documents/videoShares/$(request.resource.data.code)))
+            || (request.resource.data.type == 'deck' && exists(/databases/$(database)/documents/deckShares/$(request.resource.data.code))));
+      // chỉ được tăng lượt thích đúng 1 và phải kèm tài liệu "đã thích" của chính mình (ghi cùng lô)
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+        && request.resource.data.likes == resource.data.likes + 1
+        && !exists(/databases/$(database)/documents/community/$(id)/likes/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/community/$(id)/likes/$(request.auth.uid));
+      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isAdmin());
+
+      match /likes/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid;
+        // Tác giả bài đăng (và quản trị viên) xem được danh sách người đã thích
+        allow list: if signedIn() && request.query.limit <= 200
+          && (get(/databases/$(database)/documents/community/$(id)).data.authorUid == request.auth.uid || isAdmin());
+        allow create: if signedIn() && request.auth.uid == uid && request.resource.data.keys().hasOnly(['at']);
+        allow update, delete: if false;
+      }
+    }
+
+    // ===== meta/* (mốc đặt lại mùa) =====
+    match /meta/{docId} {
+      allow read: if signedIn();
+      // Chốt mùa ghi thẳng Firestore: chỉ được tạo mốc mới (tương lai, <=8 ngày) hoặc ĐẨY mốc lên khi ĐÃ quá hạn
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['nextReset'])
+        && request.resource.data.nextReset is number
+        && request.resource.data.nextReset > request.time.toMillis()
+        && request.resource.data.nextReset <= request.time.toMillis() + 691200000;
+      allow update: if signedIn() && request.resource.data.keys().hasOnly(['nextReset'])
+        && request.resource.data.nextReset is number
+        && request.time.toMillis() >= resource.data.nextReset
+        && request.resource.data.nextReset > request.time.toMillis()
+        && request.resource.data.nextReset <= request.time.toMillis() + 691200000;
+    }
+
+    // Bảng thưởng mùa đã chốt: seasonResults/{nextResetCũ} = { r: { uid: {s,f,k} }, at }. Tạo 1 lần đúng khóa của mùa vừa hết hạn; không sửa/xóa.
+    match /seasonResults/{key} {
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 3;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['r', 'at'])
+        && request.resource.data.r is map && request.resource.data.r.size() <= 300 && request.resource.data.at is number
+        && key == string(int(get(/databases/$(database)/documents/meta/season).data.nextReset))
+        && request.time.toMillis() >= get(/databases/$(database)/documents/meta/season).data.nextReset;
+      allow update, delete: if false;
+    }
+
+    // ===== videoShares/{code} (mã chia sẻ video) =====
+    match /videoShares/{code} {
+      allow get: if signedIn() && !isHidden('video__' + code);
+      allow list: if false;
+      allow create: if signedIn();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ===== KIỂM DUYỆT CỘNG ĐỒNG (Lộ trình #3) =====
+    // admins/{uid}: chỉ chủ tài khoản đọc được tài liệu của mình (để biết mình có phải admin); KHÔNG ai ghi được từ client.
+    match /admins/{uid} {
+      allow get: if isOwner(uid);
+      allow list, write: if false;
+    }
+
+    // reports/{reporterUid__type__id}: mỗi người báo cáo 1 lần / đối tượng (create-only), chỉ admin duyệt.
+    match /reports/{rid} {
+      allow get: if isAdmin() || (signedIn() && rid.matches(request.auth.uid + '__.*'));
+      allow list: if isAdmin();
+      allow create: if signedIn()
+        && rid.matches(request.auth.uid + '__.*')
+        && request.resource.data.keys().hasOnly(['targetType', 'targetId', 'targetLabel', 'reason', 'note', 'reporter', 'status', 'createdAt'])
+        && request.resource.data.keys().hasAll(['targetType', 'targetId', 'reason', 'reporter', 'status', 'createdAt'])
+        && request.resource.data.reporter == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.targetType in ['user', 'guild', 'quiz', 'video', 'deck']
+        && request.resource.data.targetId is string && request.resource.data.targetId.size() > 0 && request.resource.data.targetId.size() <= 200
+        && request.resource.data.reason in ['abuse', 'sexual', 'scam', 'impersonate', 'privacy', 'other']
+        && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 200
+        && request.resource.data.get('targetLabel', '') is string && request.resource.data.get('targetLabel', '').size() <= 80
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && request.resource.data.status in ['hidden', 'dismissed'];
+      allow delete: if isAdmin();
+    }
+
+    // hiddenContent/{type__id}: nội dung bị ẩn. Mọi người đã đăng nhập đọc được (để che), chỉ admin ghi.
+    match /hiddenContent/{key} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['targetType', 'targetId', 'reason', 'hiddenBy', 'hiddenAt'])
+        && request.resource.data.hiddenBy == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Mọi thứ còn lại: chặn
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { levelOf, xpForRun, rewardFor, pendingPlan, overPending, rollOver, decorById } from './studyPass.js';
+test('level & xp', () => { assert.equal(levelOf(99), 0); assert.equal(levelOf(100), 1); assert.equal(xpForRun(10), 20); assert.equal(xpForRun(900), 100); });
+test('reward cycle', () => { assert.equal(rewardFor(1).type, 'charm'); assert.equal(rewardFor(2).type, 'coins'); assert.equal(rewardFor(3).type, 'decor'); assert.equal(rewardFor(4).item, 'removes'); assert.equal(rewardFor(101).type, 'over'); assert.equal(rewardFor(0), null); });
+test('pending', () => { const p = pendingPlan({ xp: 350, claimed: 0 }); assert.deepEqual(p.levels, [1, 2, 3]); assert.equal(p.hints, 1); assert.equal(p.coins, 32); assert.deepEqual(p.decor, ['d1']); assert.equal(pendingPlan({ xp: 350, claimed: 3 }).levels.length, 0); assert.equal(pendingPlan({ xp: 20000, claimed: 0 }).claimed, 100); });
+test('over', () => { assert.equal(overPending({ xp: 10000 }), 0); assert.equal(overPending({ xp: 10350, over: 1 }), 2); for (let i = 0; i < 200; i++) { const r = rollOver(); assert.ok(r.n >= 10 && r.n <= 50 && (r.kind === 'spirit' || r.kind === 'fame')); } });
+test('decor', () => { assert.equal(decorById('d33').tier, 2); assert.equal(decorById('x'), null); });
+test('finale', () => { assert.equal(rewardFor(100).type, 'finale'); const p = pendingPlan({ xp: 10000, claimed: 99 }); assert.equal(p.finale, true); assert.deepEqual(p.levels, [100]); });
+import { currentSeason, seasonDoc, SEASONS } from './studyPass.js';
+test('season', () => { assert.equal(currentSeason(Date.parse('2026-12-31T16:59:00Z')).id, '2026-12'); assert.equal(currentSeason(Date.parse('2026-12-31T17:00:00Z')).id, '2027-01'); const d = seasonDoc({ season: '2026-12', xp: 500, decor: ['d1'] }, '2027-01'); assert.equal(d.xp, 0); assert.deepEqual(d.decor, ['d1']); assert.equal(pendingPlan({ xp: 10000, claimed: 99 }, false).finale, false); assert.equal(SEASONS.length, 2); });
