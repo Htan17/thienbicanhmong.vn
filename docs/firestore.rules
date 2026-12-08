@@ -232,26 +232,16 @@ service cloud.firestore {
         && d.get('seasonScore', 0) == 0 && d.get('seasonLessons', 0) == 0
         && d.get('spirit', 0) - o.get('spirit', 0) == r.s && d.get('fame', 0) - o.get('fame', 0) == r.get('f', 0);
     }
-    // Thẻ Vô Cực: vượt cấp 100 mỗi cấp nhận 10–50 Linh Thạch HOẶC Danh Vọng, cùng batch với studyPass.over +1
-    // Mùa mới (season khác bản cũ) => so với hồ sơ RỖNG: xp/claimed/over phải bắt đầu lại từ ≤120/0/0
+    // Thẻ Vô Cực — hồ sơ studyPass. Mùa mới (season khác bản cũ) => so với hồ sơ RỖNG: xp/claimed/over phải bắt đầu lại từ ≤120/0/0
     function passOk(o0) {
-      let d = request.resource.data; let lv = math.floor(d.get('xp', 0) / 100);
-      let o = o0.get('season', '') == d.get('season', '') ? o0 : {};
+      let d = request.resource.data; let lv = math.floor(d.get('xp', 0) / 100); let same = o0.get('season', '') == d.get('season', '');
+      let ox = same ? o0.get('xp', 0) : 0; let oc = same ? o0.get('claimed', 0) : 0; let oo = same ? o0.get('over', 0) : 0;
       return d.keys().hasOnly(['xp', 'claimed', 'over', 'decor', 'equip', 'season', 'updatedAt']) && d.updatedAt == request.time
         && d.season is string && d.season.size() <= 8
-        && d.get('xp', 0) is int && d.get('xp', 0) >= o.get('xp', 0) && d.get('xp', 0) - o.get('xp', 0) <= 120
-        && d.get('claimed', 0) is int && d.get('claimed', 0) >= o.get('claimed', 0) && d.get('claimed', 0) <= 100 && d.get('claimed', 0) <= lv
-        && d.get('over', 0) is int && d.get('over', 0) >= o.get('over', 0) && d.get('over', 0) - o.get('over', 0) <= 1 && d.get('over', 0) <= lv - 100 + (lv < 100 ? 100 - lv : 0)
+        && d.get('xp', 0) is int && d.get('xp', 0) >= ox && d.get('xp', 0) - ox <= 120
+        && d.get('claimed', 0) is int && d.get('claimed', 0) >= oc && d.get('claimed', 0) <= 100 && d.get('claimed', 0) <= lv
+        && d.get('over', 0) is int && d.get('over', 0) >= oo && d.get('over', 0) - oo <= 1 && d.get('over', 0) <= lv - 100 + (lv < 100 ? 100 - lv : 0)
         && d.get('decor', []).size() <= 100 && (!('equip' in d) || (d.equip is string && d.equip.size() <= 6));
-    }
-    // Thẻ Vô Cực: vượt cấp 100 mỗi cấp nhận 10–50 Linh Thạch HOẶC Danh Vọng, cùng batch với studyPass.over +1
-    function passOk(o) {
-      let d = request.resource.data; let lv = math.floor(d.get('xp', 0) / 100);
-      return d.keys().hasOnly(['xp', 'claimed', 'over', 'decor', 'equip', 'updatedAt']) && d.updatedAt == request.time
-        && d.get('xp', 0) is int && d.get('xp', 0) >= o.get('xp', 0) && d.get('xp', 0) - o.get('xp', 0) <= 120
-        && d.get('claimed', 0) is int && d.get('claimed', 0) >= o.get('claimed', 0) && d.get('claimed', 0) <= 100 && d.get('claimed', 0) <= lv
-        && d.get('over', 0) is int && d.get('over', 0) >= o.get('over', 0) && d.get('over', 0) - o.get('over', 0) <= 1 && d.get('over', 0) <= lv - 100 + (lv < 100 ? 100 - lv : 0)
-        && d.get('decor', []).size() <= 40 && (!('equip' in d) || (d.equip is string && d.equip.size() <= 6));
     }
     // Thẻ Vô Cực cấp 100: thêm đúng 3 vật phẩm độc quyền, cùng batch với studyPass.claimed = 100 (chỉ 1 lần)
     function ownerPassFinale() {

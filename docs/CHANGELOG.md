@@ -1,3 +1,9 @@
+## 2026-12-08 (đợt 8) — Giao diện Thẻ Vô Cực kiểu bảng Pass
+- Bảng quà cuộn ngang theo cấp (hàng CƠ BẢN: bùa/xu, hàng SƯU TẦM: khung/bộ Vô Cực), ô sáng nhấp nháy khi sẵn sàng nhận, ✔ đã nhận, 🔒 chưa mở, vạch tiến độ vàng, panel quà lớn có hiệu ứng nghiêng 3D theo ngón tay/chuột. Màu vàng–tím. `StudyPassTab.jsx` + CSS `.tkbc-pc*`, `.tkbc-pass-*`.
+- Sửa Rules: `passOk` bị khai báo 2 lần (đã xóa bản trùng).
+
+## 2026-12-08 (đợt 7b) — Sửa lỗi Rules: passOk bị khai báo 2 lần (xóa bản trùng, viết lại không dùng toán tử ba ngôi trên map)
+
 ## 2026-12-08 (đợt 7) — Tách thư viện: BƯỚC 2 (chép dữ liệu cũ)
 - Mỗi lần mở app (1 lần/phiên, sau 4 giây), app đối chiếu `users/{uid}/private/library` với thư viện gốc; thiếu hoặc lệch thì chép lại. KHÔNG xóa gì ở hồ sơ gốc. `ensureMirror` trong `libraryMirror.js`, nối ở `useRealtimeSync.js`. Không cần dán lại luật.
 
