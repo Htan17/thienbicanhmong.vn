@@ -1,8 +1,0 @@
-# Bảng từ vựng HSK tối giản: id, hanzi, pinyin, meaning, level.
-type HskVocab @table(name: "hsk_vocab", key: "id") {
-  id: UUID! @default(expr: "uuidV4()")
-  hanzi: String!
-  pinyin: String!
-  meaning: String!
-  level: Int!
-}
