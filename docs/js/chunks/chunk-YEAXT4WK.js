@@ -1,1 +1,0 @@
-var r="ABCDEFGHJKMNPQRSTUVWXYZ23456789",e=(t=8)=>Array.from({length:t},()=>r[Math.floor(Math.random()*r.length)]).join(""),n=t=>{let o=String(t||"").trim();return/^\d{10,12}$/.test(o)||/^[A-Z2-9]{8}$/i.test(o)};export{e as a,n as b};
