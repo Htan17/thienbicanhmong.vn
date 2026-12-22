@@ -1,0 +1,10 @@
+# ĐỌC mẫu: danh sách từ HSK theo cấp (tối đa 200 từ). Cần đăng nhập Firebase Auth (ID token) — không dùng Auth của app, chỉ nhận token do nơi gọi truyền vào.
+query ListHskVocab($level: Int!) @auth(level: USER) {
+  hskVocabs(where: { level: { eq: $level } }, orderBy: [{ hanzi: ASC }], limit: 200) {
+    id
+    hanzi
+    pinyin
+    meaning
+    level
+  }
+}
