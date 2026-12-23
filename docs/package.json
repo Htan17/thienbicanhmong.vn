@@ -1,0 +1,44 @@
+{
+  "name": "thien-kieu-bi-canh",
+  "version": "15.0.0-rc.0",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "description": "Thiên Kiêu Bí Cảnh V15 (release candidate) - web app học ngoại ngữ qua video, game hoá; dự án cá nhân/cộng đồng, giấy phép ARR",
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:css && node tools/build.mjs",
+    "build:check": "node tools/build.mjs --check",
+    "build:sh": "sh ./build.sh",
+    "build:css": "tailwindcss -c tailwind.config.cjs -i src/styles/tailwind.css -o css/tailwind.css --minify",
+    "dev": "vite",
+    "build:vite": "vite build",
+    "test": "node tools/run-tests.mjs root",
+    "test:frontend": "node tools/run-tests.mjs frontend",
+    "test:functions": "node tools/run-tests.mjs functions",
+    "test:all": "node tools/run-tests.mjs all",
+    "test:integration": "node tools/run-tests.mjs integration",
+    "test:rules": "firebase emulators:exec --config firebase.emulator-hardened.json --project demo-tkbc --only firestore \"node tools/run-tests.mjs rules\"",
+    "docs:api": "node tools/gen-api-docs.mjs > docs/technical/API_DOCUMENTATION.md",
+    "docs:structure": "node tools/analyze-structure.mjs --md > docs/technical/STRUCTURE_REPORT.md",
+    "check:globals": "node tools/check-globals.cjs",
+    "check": "node tools/preflight.mjs && node tools/check-globals.cjs",
+    "emulators": "firebase emulators:start --config firebase.emulator-full.json --project demo-tkbc",
+    "emulators:seed": "node tools/seed-emulator.mjs",
+    "rules:activate-hardened": "node -e \"require('fs').copyFileSync('firestore.rules.hardened','firestore.rules')\"",
+    "test:e2e": "node tests/e2e/foxrunner.e2e.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "autoprefixer": "^10.4.20",
+    "esbuild": "0.28.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^16.0.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "3.4.17",
+    "typescript": "^5.6.3",
+    "vite": "^6.4.6"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
