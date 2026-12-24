@@ -1,7 +1,7 @@
 # Bản quyền, tài sản bên thứ ba và đóng góp của AI
 > Tài liệu này là bản gộp từ nhiều file nhỏ (gộp ngày 13/11/2026). Nguồn gốc từng phần được ghi ở tiêu đề mục (vd. `## PRODUCT_OVERVIEW (13/11/2026)`). Các file nhỏ gốc còn nguyên trong ZIP gốc `THIEN_KIEU_BI_CANH_V15_COMMERCIAL_SOURCE.zip`.
 
-## Quyền sở hữu & phạm vi chuyển nhượng — BẢN NHÁP, CHƯA XÁC MINH
+## Quyền sở hữu & phạm vi chuyển nhượng — BẢN NHÁP
 Không phải tư vấn pháp lý. Chủ dự án và bên nhận chuyển nhượng/cấp phép (nếu có) nên nhờ luật sư xác nhận trước khi giao dịch.
 | Nhóm | Mô tả | Trạng thái |
 |---|---|---|
