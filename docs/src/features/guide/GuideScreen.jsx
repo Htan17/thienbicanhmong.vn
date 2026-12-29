@@ -1,0 +1,52 @@
+const { useState } = React;
+
+// Sửa nội dung ở PARTS: [màn hình có nút mở (null = không), tiêu đề, đường vào trên điện thoại, trên laptop (null = menu trái), các bước]
+const HOME = 'Trang chủ (bấm ← Bí Cảnh) → nút ';
+const MENU = 'Nút ☰ góc trên → ';
+const PARTS = [
+    [null, '🔑 Đăng ký, đăng nhập', 'Màn hình đầu tiên', 'Màn hình đầu tiên', ['Tạo tài khoản bằng tên đăng nhập và mật khẩu (từ 6 ký tự), hoặc đăng nhập nhanh bằng tài khoản liên kết.', 'Quên thì bấm “Quên mật khẩu?”.']],
+    ['DASHBOARD', '🏠 Tàng Kinh Các: kho đề', 'Trang chủ (bấm ← Bí Cảnh)', null, ['Có mã: dán vào ô “Mã Bí Tịch / Code quà”, bấm THU.', 'Tạo đề: mở khung tạo, đặt tên, dán câu hỏi, tải .txt/.docx hoặc quét ảnh đề (AI), rồi bấm LƯU TRỮ VÀ CHÉP MÃ.', 'Mẫu: “Câu 1: …”, “A. …”, “B. …”, “Đáp án: A”. Nhiều đáp án: “A,C”. Điền số: “12.5”.', 'Trên bộ đề: ✏️ sửa, 📤 chia sẻ, 🗑 xoá, VÀO ẢI làm bài. Đề tiếng Anh có thể thêm ngữ pháp bằng AI.', 'TẠO HÓA KHÍ VẬN: quay thưởng, tốn 200 💎.']],
+    [null, '✍️ Làm bài và Sổ Học Tập', 'Trang chủ → VÀO ẢI', 'Tàng Kinh Các → VÀO ẢI', ['Chọn đáp án rồi bấm Xác Nhận Đáp Án. Bí quá thì bấm 🏳️ Xem Đáp Án.', 'Câu sai tự lưu vào 📚 Sổ Học Tập. Trong sổ còn có câu đánh dấu, ghi chú và từ đã tra.']],
+    ['COMMUNITY', '🌐 Cộng Đồng', HOME + 'Cộng Đồng', null, ['Khám phá: tìm, lọc theo loại và môn.', 'DÙNG MÃ đưa đến đúng nơi và điền sẵn mã. Chép: sao chép mã. ♡: thích.', 'Đăng mã: chia sẻ đề của bạn cho mọi người.']],
+    ['SUPHU', '🤖 Sư Phụ AI: từ vựng', HOME + 'AI Sư Phụ', null, ['Nhập tài liệu từ vựng để học bằng gõ chữ, hoặc tra từ khi xem video.', 'Ôn thẻ đến hạn, hoặc học thuộc qua 4 ải. Bị ngược từ và nghĩa thì bấm ĐẢO CỘT.', 'Có thể tạo Bí Tịch từ thẻ, chia sẻ bộ thẻ bằng mã hoặc nhận bằng mã.']],
+    ['VIDEO_LEARN', '📹 Học Qua Video', HOME + 'Học Qua Video', null, ['Dán link YouTube, chọn chế độ, bấm PHÂN TÍCH. Có mã video thì dán và bấm NHẬP.', 'Xem mục lục để tua, ý chính, ví dụ; bấm Vượt Ải ngay để tự kiểm tra hoặc lưu vào Tàng Kinh Các.']],
+    ['EXAM_PATH', '🗺️ Tu Luyện Chi Lộ', HOME + 'Tu Luyện Chi Lộ, hoặc ☰', null, ['Tab Đạo Đồ: chọn nguồn (Bí Tịch có sẵn, giáo trình, môn học), số ngày, độ khó.', 'Học phần của mỗi ngày. Các tab khác xem biểu đồ, bảng bạn bè và danh hiệu thưởng.']],
+    ['GAMES', '🎮 Khu Game, Thẻ Vô Cực', HOME + 'Khu Trò Chơi', null, ['Chọn game rồi bấm CHƠI. Lật Thẻ Ghép Nghĩa cần có đủ flashcard.', 'Làm nhiệm vụ ngày, tuần. Học để lấy XP, lên cấp Thẻ Vô Cực rồi bấm NHẬN QUÀ.']],
+    [null, '🌳 Thần Mộc', HOME + 'Thần Mộc', null, ['Lần đầu bấm NHẬN HẠT GIỐNG. Học để có điểm sinh trưởng và nước.', 'TƯỚI NƯỚC, đủ điểm thì TIẾN HÓA, có quả thì THU HOẠCH.', 'Ánh sáng theo chuỗi ngày học, nghỉ 1 ngày là tắt.']],
+    ['LEADERBOARD', '🏆 Phong Thần Bảng', HOME + 'Thiên Bảng', null, ['Xem thứ hạng. Cần ít nhất 3 bài trong mùa để lên bảng và nhận thưởng.']],
+    ['GUILD', '🏯 Tông Môn', MENU + 'Tông Môn', null, ['Lập tông môn (tốn 500 💎) hoặc gia nhập bằng mã, bằng danh sách.', 'Xem thành viên, đổi công trạng lấy phúc lợi. Rời bang tốn 500 💎.']],
+    ['SHOP', '🛍️ Cửa Hàng', MENU + 'Cửa Hàng', null, ['Dùng 💎 Linh Thạch, ⭐ Danh Vọng mua khung, màu tên, hào quang, danh hiệu, âm thanh, bùa. Tiền ảo, không đổi ra tiền thật.']],
+    [null, '✉️ Thư, 🔔 Thông báo, 🔥 Chuỗi', 'Biểu tượng ở thanh trên cùng', 'Biểu tượng ở thanh trên cùng', ['Thư: nhận lời mời kết bạn, mời vào tông môn.', 'Thông báo: đọc, lọc hoặc xoá.', 'Lỡ chuỗi ngày: học 1 ải trong ngày để khôi phục khi app hỏi.']],
+    ['PERSONALIZE', '🎛️ Cá nhân hóa, âm thanh', MENU + 'Cá nhân hóa', null, ['Chọn phong cách “Học tập” nếu thấy từ tu tiên khó hiểu (Tàng Kinh Các thành Thư viện).', 'Chỉnh sáng/tối, màu, cỡ chữ, thông báo, giờ không làm phiền, mục tiêu mỗi ngày.', 'Âm thanh: ☰ → Âm Thanh.']],
+    [null, '👤 Hồ Sơ', 'Trang chủ → ảnh đại diện', null, ['Đổi ảnh, tên, giới thiệu, mật khẩu.', 'Nhập API Key để dùng tính năng AI. Thêm email thật để khôi phục mật khẩu.']],
+];
+
+const Steps = ({ list }) => <ol className="list-decimal pl-5 space-y-2 text-sm text-zinc-200">{list.map((s) => <li key={s}>{s}</li>)}</ol>;
+
+export function GuideScreen({ go }) {
+    const [phone, setPhone] = useState(() => window.innerWidth < 768);
+    return (
+        <div className="w-full max-w-3xl mx-auto p-4 space-y-3 overflow-y-auto">
+            <h2 className="text-xl font-black text-yellow-400">📖 Hướng dẫn sử dụng</h2>
+            <div className="grid grid-cols-2 gap-2">
+                {[[true, '📱 Điện thoại'], [false, '💻 Laptop']].map(([v, label]) => (
+                    <button key={label} aria-pressed={phone === v} onClick={() => setPhone(v)} className={'min-h-[44px] border font-black text-sm ' + (phone === v ? 'bg-red-600 text-white border-red-600' : 'border-zinc-700 text-zinc-300')}>{label}</button>
+                ))}
+            </div>
+            <section className="border-2 border-yellow-500 bg-zinc-900 p-4 space-y-3">
+                <h3 className="font-black text-white">Nhận mã và làm bài trong 4 bước</h3>
+                <Steps list={[phone ? 'Ở trang chủ (đang ở mục khác thì bấm ← Bí Cảnh), bấm CỘNG ĐỒNG.' : 'Bấm 🌐 Cộng Đồng ở menu bên trái.', 'Tìm bộ đề, bấm DÙNG MÃ. App tự về Tàng Kinh Các và điền sẵn mã.', 'Bấm THU cạnh ô mã.', 'Tìm bộ đề vừa nhận, bấm VÀO ẢI.']} />
+            </section>
+            {PARTS.map(([screen, title, onPhone, onLaptop, steps]) => (
+                <details key={title} className="border border-zinc-700 bg-zinc-950">
+                    <summary className="cursor-pointer p-3 min-h-[44px] font-black text-zinc-100">{title}</summary>
+                    <div className="px-3 pb-3 space-y-3">
+                        <p className="text-sm text-yellow-300">Đường vào: {phone ? onPhone : onLaptop || 'menu bên trái'}</p>
+                        <Steps list={steps} />
+                        {screen && <button onClick={() => go(screen)} className="bg-red-600 text-white font-black text-xs px-4 min-h-[44px]">Mở mục này</button>}
+                    </div>
+                </details>
+            ))}
+        </div>
+    );
+}
