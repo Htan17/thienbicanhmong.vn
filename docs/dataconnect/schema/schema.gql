@@ -1,0 +1,9 @@
+# Bảng từ vựng HSK tối giản: id, hanzi, pinyin, meaning, level.
+# Chỉ mục (level, hanzi) phục vụ đúng truy vấn ListHskVocab (lọc theo level + sắp theo hanzi): Postgres đọc thẳng theo thứ tự chỉ mục, không phải sort lại.
+type HskVocab @table(name: "hsk_vocab", key: "id") @index(fields: ["level", "hanzi"], order: [ASC, ASC]) {
+  id: UUID! @default(expr: "uuidV4()")
+  hanzi: String!
+  pinyin: String!
+  meaning: String!
+  level: Int!
+}
