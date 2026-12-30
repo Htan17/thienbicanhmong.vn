@@ -1,0 +1,4 @@
+# GHI mẫu: thêm 1 từ HSK. Đây chỉ là bản THỬ — trước khi dùng thật hãy siết quyền (vd @auth(expr: "auth.token.admin == true")).
+mutation CreateHskVocab($hanzi: String!, $pinyin: String!, $meaning: String!, $level: Int!) @auth(level: USER) {
+  hskVocab_insert(data: { hanzi: $hanzi, pinyin: $pinyin, meaning: $meaning, level: $level })
+}

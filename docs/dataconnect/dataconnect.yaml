@@ -1,0 +1,13 @@
+# 🧪 MODULE THỬ NGHIỆM Firebase Data Connect — KHÔNG thay Firestore (Firestore vẫn là nguồn dữ liệu chính của app).
+# Dịch vụ: thienbicanhmong-service · vùng asia-southeast1 · dự án thienbicanhmong (.firebaserc).
+specVersion: "v1"
+serviceId: "thienbicanhmong-service"
+location: "asia-southeast1"
+schema:
+  source: "./schema"
+  datasource:
+    postgresql:
+      database: "fdcdb"
+      cloudSql:
+        instanceId: "thienbicanhmong-instance"   # ⚠ đổi đúng ID instance Cloud SQL của bạn (Console → Data Connect → Service)
+connectorDirs: ["./example"]
