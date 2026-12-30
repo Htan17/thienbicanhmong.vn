@@ -1,0 +1,30 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "users",
+      "fieldPath": "library",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "users",
+      "fieldPath": "videoNotes",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "users",
+      "fieldPath": "examPath",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "users",
+      "fieldPath": "examPathSaves",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "users",
+      "fieldPath": "thanMoc",
+      "indexes": []
+    }
+  ]
+}
