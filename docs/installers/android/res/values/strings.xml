@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Thiên Kiêu Bí Cảnh</string>
-    <string name="url">https://htan17.github.io/thienbicanhmong.vn/app.html?source=apk</string>
-    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://htan17.github.io\"}}]</string>
-    <string name="developer">Phát triển bởi DTX Studio</string>
-</resources>
