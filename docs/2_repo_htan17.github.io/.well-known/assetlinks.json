@@ -1,0 +1,2 @@
+[{ "relation": ["delegate_permission/common.handle_all_urls"],
+   "target": { "namespace": "android_app", "package_name": "vn.tkbc.app", "sha256_cert_fingerprints": ["83:7C:C0:06:04:A4:30:A1:17:2E:69:BF:CC:C2:C8:D1:6D:9D:5F:34:56:7A:29:08:C1:FC:29:DA:D0:8C:77:51"] } }]
