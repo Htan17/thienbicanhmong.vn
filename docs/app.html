@@ -45,7 +45,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/hanzi-writer@3/dist/hanzi-writer.min.js"></script>
     <!-- Bundle app là ES module, CHIA NHỎ THEO MÀN HÌNH: js/app.min.js (phần tải đầu) + js/chunks/*.js (tải khi mở màn hình lần đầu). -->
     <!-- Tải bundle app sớm (trình duyệt quét trước HTML nên tải song song với React/Firebase), thay vì đợi tới khi script nạp app được chèn. -->
-    <link rel="modulepreload" href="js/app.min.js?v=bdd0659300">
+    <link rel="modulepreload" href="js/app.min.js?v=c82cc4959a">
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;900&family=Montserrat:wght@400;700;900&family=Playfair+Display:ital,wght@0,700;1,700&family=Noto+Sans:wght@400;700;900&family=Noto+Sans+Symbols:wght@400;700&family=Noto+Sans+Symbols+2&family=Noto+Sans+Math&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;900&family=Montserrat:wght@400;700;900&family=Playfair+Display:ital,wght@0,700;1,700&family=Noto+Sans:wght@400;700;900&family=Noto+Sans+Symbols:wght@400;700&family=Noto+Sans+Symbols+2&family=Noto+Sans+Math&display=swap" rel="stylesheet"></noscript>
     
@@ -71,7 +71,7 @@
     <script>
         (function () {
             if (!window.__tkbcLibsOk) return;
-            function load() { var s = document.createElement('script'); s.type = 'module'; s.src = 'js/app.min.js?v=bdd0659300'; document.body.appendChild(s); }
+            function load() { var s = document.createElement('script'); s.type = 'module'; s.src = 'js/app.min.js?v=c82cc4959a'; document.body.appendChild(s); }
             // Các script defer (Firebase Functions/Messaging, mammoth, HanziWriter) chạy xong trước DOMContentLoaded -> app luôn thấy đủ thư viện.
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
         })();

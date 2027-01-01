@@ -76,8 +76,6 @@ export function useAuth({ core, audio }) {
         const meta = SOCIAL[key]; if (!meta || busyProv) return;
         if (authMode === 'register' && !agreeTerms) return alert(T('Vui lòng tick đồng ý Điều Khoản Dịch Vụ & Chính Sách Bảo Mật trước khi tạo tài khoản.', 'Please tick the box to accept the Terms of Service & Privacy Policy before creating an account.'));
         if (fileProtoBlocked()) return;
-        // APK bọc WebView / trình duyệt trong Facebook, Zalo…: Google chặn đăng nhập ở đó -> báo rõ cách làm.
-        if (/; wv\)|FBAN|FBAV|Instagram|Zalo/i.test(navigator.userAgent)) return alert(T('Trình duyệt nhúng này không cho đăng nhập bằng mạng xã hội. Hãy cài bản APK mới hoặc mở trang bằng Chrome.', 'This embedded browser does not allow social sign-in. Install the new APK or open the page in Chrome.'));
         if (flightRef.current.isBusy()) return; // đang có thao tác đăng nhập khác
         await flightRef.current.run(async () => {
             setBusyProv(key); tstart('auth:social:' + key);

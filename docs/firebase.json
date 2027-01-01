@@ -21,8 +21,6 @@
       "tests/**",
       "tools/**",
       "docs/**",
-      "push-server/**",
-      "installers/**",
       "fox-runner/tests/**",
       "fox-runner/docs/**",
       "fox-runner/README.md",

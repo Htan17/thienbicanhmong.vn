@@ -3,7 +3,7 @@
  *  - CDN (React, Firebase SDK, Tailwind, font...): dùng bản đã lưu ngay, cập nhật ngầm.
  *  - KHÔNG đụng tới Firestore/Auth/YouTube/API: các yêu cầu đó đi thẳng ra mạng.
  * Muốn buộc mọi máy tải lại bản mới: đổi số VERSION. */
-const VERSION = 'tkbc-v16-shell-101';
+const VERSION = 'tkbc-v16-shell-99';
 const CACHE = VERSION;
 const PRECACHE = ['./', 'index.html', 'app.html', 'css/styles.css', 'css/tailwind.css', 'css/calm.css', 'js/lang-dict.js', 'js/boot.js', 'js/guard.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/logo-320.webp',
   // hiệu ứng âm thanh nhỏ (≈190 KB) lưu sẵn để dùng khi mất mạng; (nhạc nền đã bỏ)

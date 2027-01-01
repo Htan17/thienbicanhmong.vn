@@ -6,7 +6,6 @@ import { shouldPromptName } from './lib/nameSetup.js';
 import { USERS_LOADING_MSG } from './lib/lazyListener.js';
 import { auth as fbAuth } from './config/firebase.js';
 import { usePersonalization } from './features/personalization/usePersonalization.js';
-import { PushPrompt } from './features/notifications/PushPrompt.jsx';
 import { useNotifications } from './features/notification-center/useNotifications.js';
 import { ZoomableImage } from './components/ZoomableImage.jsx';
 import { useAppCore } from './app/useAppCore.js';
@@ -181,8 +180,6 @@ export const ThienKieuApp = () => {
             {user && appState !== 'LOGIN' && appState !== 'QUIZ' && appState !== 'MAIL' && (
                 <AppHeader core={core} audio={audio} videoplayer={videoplayer} nav={guardedNav} profile={profile} notifUnread={notifs.unread} onReload={appState === 'QUIZ_EDIT' || appState === 'RESULT' ? null : reloadTab} />
             )}
-
-            {user && appState === 'DASHBOARD' && <PushPrompt setPush={personalization.setPush} pushOn={personalization.notif.push} />}
 
             <div className={`tk-content relative z-10 w-full h-full flex flex-col items-center ${appState==='LOGIN' ? 'justify-center' : 'pt-16'}`}>
                 

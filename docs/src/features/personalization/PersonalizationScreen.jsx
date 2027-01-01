@@ -4,7 +4,7 @@ import { SOUND_KEYS, SOUND_LABELS } from './soundCatalog.js';
 import { UI_KEYS } from '../../lib/audioPrefs.js';
 import { SRS } from '../../lib/srs.js';
 import { runDiagnostics, reportText } from '../../lib/diagnostics.js';
-import { pushSupport, permissionState, PUSH_REASON_VI, deviceOn } from '../notifications/fcmService.js';
+import { pushSupport, permissionState, PUSH_REASON_VI } from '../notifications/fcmService.js';
 import { firestore } from '../../config/firebase.js';
 import { buildExport, serialize, exportFileName, downloadText } from './dataExport.js';
 
@@ -41,7 +41,7 @@ function NotificationsSection({ p }) {
     const { notif: n, patchNotif, resetNotif } = p;
     const perm = permissionState(); const sup = pushSupport();
     const [pushBusy, setPushBusy] = useState(false); const [pushMsg, setPushMsg] = useState(null);
-    const togglePush = async (v) => { setPushBusy(true); setPushMsg(v ? { ok: true, t: T('Đang bật… nếu trình duyệt hỏi, chọn Cho phép.', 'Turning on… choose Allow if asked.') } : null); const r = await p.setPush(v).catch((e) => ({ ok: false, reason: 'error', message: String((e && e.message) || e).slice(0, 140) })); setPushBusy(false); setPushMsg(r.ok ? { ok: true, t: v ? T('Đã bật thông báo đẩy cho thiết bị này.', 'Push enabled on this device.') : T('Đã tắt và thu hồi thiết bị này.', 'Push disabled and this device removed.') } : { ok: false, t: (PUSH_REASON_VI[r.reason] || PUSH_REASON_VI.error) + (r.message ? ' (' + r.message + ')' : '') }); };
+    const togglePush = async (v) => { setPushBusy(true); setPushMsg(null); const r = await p.setPush(v); setPushBusy(false); setPushMsg(r.ok ? { ok: true, t: v ? T('Đã bật thông báo đẩy cho thiết bị này.', 'Push enabled on this device.') : T('Đã tắt và thu hồi thiết bị này.', 'Push disabled and this device removed.') } : { ok: false, t: (PUSH_REASON_VI[r.reason] || PUSH_REASON_VI.error) + (r.message ? ' (' + r.message + ')' : '') }); };
     const permTxt = { granted: [T('Trình duyệt đã cho phép', 'Browser permission granted'), 'text-emerald-400'], denied: [T('Trình duyệt đang CHẶN thông báo (mở cài đặt trang web để bật lại)', 'Browser is BLOCKING notifications (re-enable in site settings)'), 'text-red-400'], default: [T('Chưa xin quyền thông báo', 'Permission not requested yet'), 'text-yellow-400'], unsupported: [T('Trình duyệt này không hỗ trợ thông báo đẩy', 'This browser does not support push'), 'text-zinc-400'] }[perm];
     const tzs = listTimezones(); const tz = n.quiet.tz || deviceTz(); const days = [T('CN', 'Su'), 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     const off = !n.enabled;
@@ -52,7 +52,7 @@ function NotificationsSection({ p }) {
         <Block title={T('Công tắc chung', 'Master switches')}>
             <Switch on={n.enabled} onChange={v => patchNotif({ enabled: v })} label={T('Bật thông báo', 'Enable notifications')} desc={T('Tắt = không nhận bất kỳ thông báo nào.', 'Off = no notifications at all.')} />
             <Switch on={n.inApp} disabled={off} onChange={v => patchNotif({ inApp: v })} label={T('Thông báo trong ứng dụng', 'In-app notifications')} />
-            <Switch on={deviceOn(n.push)} disabled={off || pushBusy} onChange={togglePush} label={T('Thông báo đẩy ra thiết bị', 'Push notifications')} desc={T('Nhận thông báo cả khi đã đóng app (iPhone cần thêm app ra màn hình chính).', 'Get notified even when the app is closed (iPhone: add to Home Screen first).')} />
+            <Switch on={n.push} disabled={off || pushBusy} onChange={togglePush} label={T('Thông báo đẩy ra thiết bị', 'Push notifications')} desc={T('Nhận thông báo cả khi đã đóng app (iPhone cần thêm app ra màn hình chính).', 'Get notified even when the app is closed (iPhone: add to Home Screen first).')} />
             {pushMsg && <p role="status" className={'text-[11px] ' + (pushMsg.ok ? 'text-emerald-300' : 'text-orange-300')}>{pushMsg.t}</p>}
         </Block>
         <Block title={T('Cách gửi', 'Delivery')}>
@@ -71,7 +71,6 @@ function NotificationsSection({ p }) {
             <div><p className="text-[10px] font-black text-zinc-400 uppercase mb-1">{T('Ngày nghỉ thông báo', 'Rest days')}</p><div className="grid grid-cols-7 gap-1">{days.map((d, i) => { const on = n.quiet.restDays.includes(i); return <button key={i} aria-pressed={on} onClick={() => patchNotif({ quiet: { restDays: on ? n.quiet.restDays.filter(x => x !== i) : [...n.quiet.restDays, i] } })} className={'min-h-[44px] text-[11px] font-black border ' + (on ? 'bg-emerald-700 text-white border-emerald-400' : 'bg-zinc-900 text-zinc-400 border-zinc-700')}>{d}</button>; })}</div></div>
         </Block>
         <button onClick={() => { if (window.confirm(T('Đặt lại toàn bộ cài đặt thông báo về mặc định?', 'Reset all notification settings to defaults?'))) resetNotif(); }} className="w-full min-h-[44px] text-[10px] font-black uppercase border border-zinc-700 text-zinc-400 hover:text-white">{T('Đặt lại mặc định', 'Reset to defaults')}</button>
-        <p className="text-[10px] text-zinc-500 text-center">{T('Phát triển bởi DTX Studio', 'Developed by DTX Studio')}</p>
     </div>;
 }
 

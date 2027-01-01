@@ -5,28 +5,6 @@ import { getAppSwRegistration, primeMessagingSw, warnOnce } from './messagingGua
 // FCM Web Push (Firebase Messaging COMPAT 10.7.1, cùng phiên bản các SDK còn lại). Dùng CHÍNH service worker sw.js đã đăng ký
 // (navigator.serviceWorker.ready) -> không có service worker thứ hai, không đụng hệ thống cache/offline.
 // Mỗi thiết bị một bản ghi users/{uid}/devices/{deviceId}: { token, platform, ua, active, createdAt, updatedAt } — chỉ chủ tài khoản đọc/ghi.
-import { inReceiveWindow } from '../personalization/prefsModel.js';
-// Trạng thái RIÊNG của thiết bị này ('1' bật, '0' đã tắt). Tuỳ chọn push đồng bộ theo tài khoản nên không đủ để biết máy này đã bật chưa.
-const DEV = 'tkbc_push_dev';
-const getDev = () => { try { return localStorage.getItem(DEV); } catch (e) { return null; } };
-const setDev = (v) => { try { localStorage.setItem(DEV, v); } catch (e) {} };
-export const deviceOn = (pref) => !!pref && permissionState() === 'granted' && getDev() !== '0';
-let sysPrefs = null;
-export const setSysPrefs = (n) => { sysPrefs = n; };
-const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
-const show = async (title, body, tag) => {
-    try {
-        const reg = await getAppSwRegistration(); if (!reg) return;
-        await reg.showNotification(String(title || 'Thiên Kiêu Bí Cảnh').slice(0, 120), { body: String(body || '').slice(0, 240), icon: 'icons/icon-192.png', tag, data: { route: 'NOTIFICATIONS' } });
-    } catch (e) {}
-};
-/** Thông báo hệ thống khi app còn chạy nhưng bị thu nhỏ/khuất (không cần máy chủ đẩy). Cùng tag với push nên không bị trùng. */
-export async function showSystemNotification(title, body, tag) {
-    if (getDev() !== '1' || permissionState() !== 'granted') return;
-    const n = sysPrefs, q = n && n.quiet, d = new Date();
-    if (n && (!n.enabled || (q && (q.dnd || !inReceiveWindow(q, d.getHours() * 60 + d.getMinutes()))))) return;
-    await show(title, body, tag);
-}
 const LS = 'tkbc_device_id';
 export function deviceId() {
     let v = ''; try { v = localStorage.getItem(LS) || ''; } catch (e) {}
@@ -61,26 +39,21 @@ async function registerDevice(uid) {
 export async function enablePush(uid) {
     const s = pushSupport(); if (!s.ok) return s;
     try {
-        let perm = Notification.permission; if (perm === 'default') perm = await withTimeout(Notification.requestPermission(), 15000);
-        if (perm === null) return { ok: false, reason: 'no-prompt' };
+        let perm = Notification.permission; if (perm === 'default') perm = await Notification.requestPermission();
         if (perm !== 'granted') return { ok: false, reason: perm === 'denied' ? 'denied' : 'dismissed' };
-        const r = await withTimeout(registerDevice(uid), 25000);
-        if (!r) return { ok: false, reason: 'timeout' };
-        if (r.ok) { setDev('1'); show('Đã bật thông báo ✓', 'Thông báo sẽ hiện ở đây.', 'tkbc_on'); }
-        return r;
+        return await registerDevice(uid);
     } catch (e) { warnOnce('enable', 'Không bật được thông báo đẩy:', e && e.message); return { ok: false, reason: 'error', message: String((e && e.message) || e).slice(0, 140) }; }
 }
 /** Thu hồi: xoá token FCM của trình duyệt + bản ghi thiết bị trên tài khoản. */
 export async function disablePush(uid) {
-    setDev('0');
     try { if (window.firebase && typeof window.firebase.messaging === 'function') await window.firebase.messaging().deleteToken(); } catch (e) {}
     try { await devRef(uid).delete(); } catch (e) {}
     return { ok: true };
 }
 /** Đăng nhập lại / mở app: làm mới token nếu người dùng đã bật và đã cấp quyền (KHÔNG hiện hộp xin quyền). */
 export async function refreshPush(uid) {
-    if (!pushSupport().ok || Notification.permission !== 'granted' || getDev() === '0') return { ok: false, reason: 'skipped' };
-    try { const r = await registerDevice(uid); if (r.ok) setDev('1'); return r; } catch (e) { warnOnce('refresh', 'Làm mới thông báo đẩy thất bại (bỏ qua):', e && e.message); return { ok: false, reason: 'error' }; }
+    if (!pushSupport().ok || Notification.permission !== 'granted') return { ok: false, reason: 'skipped' };
+    try { return await registerDevice(uid); } catch (e) { warnOnce('refresh', 'Làm mới thông báo đẩy thất bại (bỏ qua):', e && e.message); return { ok: false, reason: 'error' }; }
 }
 export const PUSH_REASON_VI = {
     unsupported: 'Trình duyệt/thiết bị này không hỗ trợ thông báo đẩy (iPhone cần cài ứng dụng ra màn hình chính).',
@@ -90,7 +63,5 @@ export const PUSH_REASON_VI = {
     dismissed: 'Bạn chưa cho phép thông báo.',
     'no-token': 'Không lấy được mã thiết bị từ FCM.',
     'no-sw': 'Chưa có service worker của ứng dụng (tải lại trang, hoặc dùng https). Thông báo đẩy tạm thời không khả dụng, các chức năng khác vẫn hoạt động bình thường.',
-    'no-prompt': 'Trình duyệt chưa hiện hộp xin quyền. Bấm biểu tượng chuông/ổ khoá ở thanh trên cùng, cho phép Thông báo rồi bật lại. (Edge: Cài đặt › Quyền trang web › Thông báo › tắt “yêu cầu thông báo im lặng”.)',
-    timeout: 'Dịch vụ thông báo không phản hồi. Kiểm tra mạng, tắt VPN/chặn quảng cáo rồi thử lại.',
     error: 'Không đăng ký được thiết bị.',
 };

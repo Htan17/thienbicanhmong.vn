@@ -9,5 +9,3 @@ window.TKBC_FIREBASE_CONFIG = {
   appId: "1:921080331892:web:ef3ed0c8be1e99cb4c5b21",
   measurementId: "G-SP47E0RBRM"
 };
-// Địa chỉ máy chủ gửi thông báo đẩy (xem push-server/). Để trống = không gửi khi app đóng.
-window.TKBC_PUSH_URL = '';

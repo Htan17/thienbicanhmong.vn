@@ -1,5 +1,5 @@
 import { dataService } from '../../lib/firebaseDataService.js'; // ghi/đọc cài đặt qua lớp trung gian Firestore (có hàng đợi offline, không ghi đè bản server mới hơn)
-import { enablePush, disablePush, refreshPush, setSysPrefs } from '../notifications/fcmService.js';
+import { enablePush, disablePush, refreshPush } from '../notifications/fcmService.js';
 import { DEFAULT_NOTIF, DEFAULT_PERSONAL, deviceTz, normalizeNotif, normalizePersonal } from './prefsModel.js';
 
 const { useState, useEffect, useRef, useCallback } = React;
@@ -64,7 +64,6 @@ export function usePersonalization({ core }) {
     const resetNotif = () => { setState((s) => { const next = { ...s, notif: normalizeNotif(DEFAULT_NOTIF) }; stateRef.current = next; return next; }); save('notifications', 'notif', normalizeNotif); };
 
     // Bật/tắt THÔNG BÁO ĐẨY cho thiết bị này (gọi từ thao tác bấm). Bật: xin quyền -> lấy token FCM -> lưu users/{uid}/devices. Tắt: thu hồi token.
-    useEffect(() => { setSysPrefs(state.notif); }, [state.notif]);
     const setPush = async (on) => {
         if (!uid) return { ok: false, reason: 'error' };
         if (!on) { await disablePush(uid); patchNotif({ push: false }); return { ok: true }; }

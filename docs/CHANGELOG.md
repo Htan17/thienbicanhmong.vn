@@ -1,8 +1,3 @@
-## 2027-01-01 (đợt 86) — Bản cài laptop/Android và thông báo ngoài app
-- `push-server/` (Vercel): đẩy thông báo khi app đóng, không cần gói Blaze. Cần đặt `window.TKBC_PUSH_URL`. CHƯA triển khai, CHƯA thử gửi thật.
-- Đã cài app mà chưa bật thông báo: hiện thẻ nhắc bật ở trang chủ.
-- WebView/trình duyệt nhúng: báo rõ thay vì đăng nhập MXH lỗi. `sw.js` shell-100.
-
 ## 2027-01-01 (đợt 85) — Chia bộ từ theo bài giáo trình chữ
 - Bài cắt qua nhiều ngày từng thành nhiều bộ “Ngày N”; nay gom theo bài. Bấm chia lại sẽ dọn bộ “Ngày” cũ.
 - Không dùng AI: giữ tới 80 từ/ngày (trước 20, phần dư mất khỏi bộ thẻ). `sw.js` shell-99.

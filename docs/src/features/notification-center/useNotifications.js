@@ -1,5 +1,4 @@
 import { firestore } from '../../config/firebase.js';
-import { showSystemNotification } from '../notifications/fcmService.js';
 import { dataService } from '../../lib/firebaseDataService.js';
 
 const { useState, useEffect, useRef, useCallback } = React;
@@ -16,9 +15,7 @@ export function useNotifications({ core }) {
     useEffect(() => {
         setLive([]); setOlder([]); setUnread(0); setError(''); setLoading(true); cursor.current = null; if (!uid) return undefined;
         const onErr = (e) => { setLoading(false); setError(e && e.code === 'permission-denied' ? 'rules' : 'error'); };
-        const since = Date.now() - 60000;
         const u1 = col(uid).orderBy('createdAt', 'desc').limit(PAGE).onSnapshot((snap) => {
-            if (snap.docChanges) snap.docChanges().forEach((c) => { const n = toItem(c.doc); if (c.type === 'added' && !n.read && n._ts > since && (document.visibilityState !== 'visible' || !document.hasFocus())) showSystemNotification(n.title, n.body, ('n_' + n.id).slice(0, 80)); });
             setLive(snap.docs.map(toItem)); cursor.current = snap.docs[snap.docs.length - 1] || null; setMore(snap.docs.length === PAGE); setLoading(false); setError('');
         }, onErr);
         const u2 = col(uid).where('read', '==', false).limit(100).onSnapshot((snap) => setUnread(snap.size), () => {});
